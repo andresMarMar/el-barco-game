@@ -1,0 +1,32 @@
+# Android / Gradle / IDE
+.gradle/
+build/
+app/build/
+*.apk
+*.aab
+*.ap_
+local.properties
+.idea/
+*.iml
+.kotlin/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Node / Web / Server
+node_modules/
+dist/
+*.tsbuildinfo
+.env
+.env.local
+.env.*.local
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+*.log
+
+# Despliegue y SO
+.vercel/
+.DS_Store
+Thumbs.db

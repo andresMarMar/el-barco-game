@@ -1,0 +1,18 @@
+{
+  "name": "El Barco · Baraja Española",
+  "short_name": "El Barco",
+  "description": "Juego de cartas y previa multijugador en tiempo real con baraja española de 40 cartas.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0D131F",
+  "theme_color": "#0D131F",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

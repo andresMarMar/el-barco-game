@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Fondo azul marino medianoche con degradado radial profundo -->
+    <path android:pathData="M0,0h108v108h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:centerX="54"
+                android:centerY="46"
+                android:gradientRadius="68"
+                android:type="radial">
+                <item
+                    android:color="#FF151D2A"
+                    android:offset="0.0" />
+                <item
+                    android:color="#FF101826"
+                    android:offset="0.55" />
+                <item
+                    android:color="#FF0D131F"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Halo dorado sutil en la zona de la estrella guía -->
+    <path android:pathData="M54,29m-24,0a24,24 0,1 1,48 0a24,24 0,1 1,-48 0">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:centerX="54"
+                android:centerY="29"
+                android:gradientRadius="24"
+                android:type="radial">
+                <item
+                    android:color="#29FFB703"
+                    android:offset="0.0" />
+                <item
+                    android:color="#00FFB703"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Anillo náutico sutil de brújula -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,54m-35,0a35,35 0,1 1,70 0a35,35 0,1 1,-70 0"
+        android:strokeWidth="0.7"
+        android:strokeColor="#22FFB703" />
+</vector>
