@@ -1,5 +1,5 @@
-import http from "node:http";
-import { WebSocketServer, WebSocket } from "ws";
+import http, { type IncomingMessage, type ServerResponse } from "node:http";
+import { WebSocketServer, WebSocket, type RawData } from "ws";
 import { RoomError, RoomManager } from "./engine/roomEngine.js";
 import type {
   CrearSalaPayload,
@@ -27,6 +27,12 @@ export interface BarcoServerInstance {
   wss: WebSocketServer;
   roomManager: RoomManager;
   close: () => Promise<void>;
+}
+
+function rawDataToString(data: RawData): string {
+  if (Buffer.isBuffer(data)) return data.toString("utf8");
+  if (Array.isArray(data)) return Buffer.concat(data).toString("utf8");
+  return Buffer.from(data).toString("utf8");
 }
 
 function enviarMensaje<T>(ws: WebSocket, tipo: string, payload: T): void {
@@ -70,7 +76,7 @@ export function createBarcoServer(roomManager: RoomManager = new RoomManager()):
     }
   };
 
-  const httpServer = http.createServer((req, res) => {
+  const httpServer = http.createServer((req: IncomingMessage, res: ServerResponse) => {
     if (req.url === "/health" || req.url?.startsWith("/health?")) {
       res.writeHead(200, {
         "Content-Type": "application/json; charset=utf-8",
@@ -124,11 +130,11 @@ export function createBarcoServer(roomManager: RoomManager = new RoomManager()):
       conn.vivo = true;
     });
 
-    ws.on("message", (data: Buffer | string) => {
+    ws.on("message", (data: RawData) => {
       conn.vivo = true;
       let mensaje: SocketMessage;
       try {
-        mensaje = JSON.parse(data.toString()) as SocketMessage;
+        mensaje = JSON.parse(rawDataToString(data)) as SocketMessage;
       } catch {
         enviarError(ws, "JSON_INVALIDO", "No se pudo interpretar el mensaje JSON");
         return;

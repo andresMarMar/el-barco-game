@@ -36,7 +36,7 @@ function apagarGraceful(senal: string): void {
   console.log(`Recibida señal ${senal}, cerrando servidor WebSocket…`);
   close()
     .then(() => process.exit(0))
-    .catch((err) => {
+    .catch((err: unknown) => {
       console.error("Error cerrando el servidor:", err);
       process.exit(1);
     });
