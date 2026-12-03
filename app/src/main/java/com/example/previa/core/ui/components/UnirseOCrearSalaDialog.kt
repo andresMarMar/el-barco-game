@@ -236,6 +236,16 @@ fun UnirseOCrearSalaDialog(
                         )
                     },
                     isError = urlServidor.isNotBlank() && !urlValida,
+                    supportingText = {
+                        Text(
+                            text = if (entorno == EntornoServidorWs.PRODUCCION) {
+                                "Servidor en la nube listo por defecto (Render WSS)"
+                            } else {
+                                "Desarrollo local: usa 10.0.2.2 (emulador) o la IP LAN del PC"
+                            },
+                            color = TextSecondary,
+                        )
+                    },
                     colors = textFieldColors,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 )

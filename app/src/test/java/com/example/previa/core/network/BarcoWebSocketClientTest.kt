@@ -73,6 +73,21 @@ class BarcoWebSocketClientTest {
     }
 
     @Test
+    fun `la configuracion por defecto apunta a produccion WSS en Render`() {
+        val transport = FakeWebSocketTransport()
+        val client = BarcoWebSocketClient(transport)
+
+        assertEquals("wss://el-barco-ws.onrender.com/ws/barco", DEFAULT_PROD_WS_URL)
+        assertEquals(DEFAULT_PROD_WS_URL, EntornoServidorWs.PRODUCCION.urlDefecto)
+
+        client.conectar()
+        assertEquals(DEFAULT_PROD_WS_URL, transport.ultima.url)
+        assertEquals(EstadoConexionWebSocket.Conectando(DEFAULT_PROD_WS_URL), client.estadoConexion.value)
+
+        client.cerrar()
+    }
+
+    @Test
     fun `politica de reconexion aplica exponential backoff con techo maximo`() {
         val politica = PoliticaReconexion(
             retrasoInicialMs = 500L,

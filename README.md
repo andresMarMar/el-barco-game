@@ -70,7 +70,7 @@ npm run dev     # Expone la web en http://localhost:5173 y en la IP LAN (--host)
 Para producción (Vercel / Cloudflare Pages), configura la variable de entorno documentada en `web-app/.env.example`:
 
 ```env
-VITE_WS_URL=wss://<tu-servicio-render>.onrender.com/ws/barco
+VITE_WS_URL=wss://el-barco-ws.onrender.com/ws/barco
 ```
 
 Build de producción:
@@ -89,7 +89,60 @@ Requiere **JDK 21** (p. ej. Temurin 21) y Android SDK 35 (`compileSdk = 35`, `mi
 .\gradlew.bat :app:assembleDebug
 ```
 
-En la pantalla **Sala Online** de la app Android puedes alternar en tiempo real entre **Nube (WSS)** y **Red local (WS)** sin recompilar.
+En la pantalla **Sala Online** de la app Android arranca seleccionada por defecto **Nube (WSS)** (`wss://el-barco-ws.onrender.com/ws/barco`), y puedes alternar con un toque a **Red local (WS)** sin recompilar.
+
+Instalación directa en un dispositivo físico Android conectado por USB o ADB Wi-Fi:
+
+```powershell
+adb install -r app\build\outputs\apk\debug\app-debug.apk
+```
+
+---
+
+## Keep-Alive gratuito para Render (`web-server/ping-cron.js`)
+
+Las instancias gratuitas de Render entran en suspensión tras ~15 minutos sin tráfico HTTP. Para mantener el servidor despierto durante sesiones de uso, el proyecto incluye `web-server/ping-cron.js`, que hace un `GET https://el-barco-ws.onrender.com/health` cada **10 minutos**.
+
+### Opción A — Ejecución local o en segundo plano
+
+```bash
+cd web-server
+npm run keep-alive          # GET inmediato y repite cada 10 minutos
+npm run keep-alive:once     # Ejecución única (exit 0 si HTTP 200)
+```
+
+### Opción B — `cron-job.org` (sin código, recomendado)
+
+1. Crea una cuenta gratuita en [cron-job.org](https://cron-job.org) y pulsa **Create cronjob**.
+2. Configura:
+   - **URL**: `https://el-barco-ws.onrender.com/health`
+   - **Schedule**: `Every 10 minutes` (`*/10 * * * *`)
+   - **Request method**: `GET`
+3. Activa el cronjob para mantener caliente el endpoint `/health`.
+
+### Opción C — GitHub Actions programado (workflow `cron`)
+
+Crea `.github/workflows/keep-alive-render.yml` en el repositorio con:
+
+```yaml
+name: Keep-Alive Render Backend
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Ping Render /health
+        run: node web-server/ping-cron.js --once
+```
 
 ---
 

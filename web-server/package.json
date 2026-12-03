@@ -10,7 +10,9 @@
     "dev": "tsx watch src/index.ts",
     "build": "tsc",
     "start": "node dist/index.js",
-    "test": "vitest run"
+    "test": "vitest run",
+    "keep-alive": "node ping-cron.js",
+    "keep-alive:once": "node ping-cron.js --once"
   },
   "dependencies": {
     "ws": "^8.18.0"
