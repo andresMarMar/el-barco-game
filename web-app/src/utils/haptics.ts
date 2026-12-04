@@ -3,6 +3,7 @@ export const HAPTIC = {
   tap: 12,
   select: 18,
   cardFlip: 24,
+  confirmDrink: 50,
   success: [22, 35, 34] as number[],
   drink: [85, 45, 85] as number[],
   tie: [45, 40, 45, 40, 70] as number[],

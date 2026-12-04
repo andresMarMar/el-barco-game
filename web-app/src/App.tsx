@@ -15,6 +15,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { AccesoSalaModal } from "./components/AccesoSalaModal";
 import { ArenaDesempate } from "./components/ArenaDesempate";
 import { BarcoTrialBoard } from "./components/BarcoTrialBoard";
+import { DrinkAlertBanner, type DrinkAlertState } from "./components/DrinkAlertBanner";
 import { LobbyView } from "./components/LobbyView";
 import { ManoPrivadaDock } from "./components/ManoPrivadaDock";
 import { PiramideBoard } from "./components/PiramideBoard";
@@ -74,25 +75,37 @@ export const App: React.FC = () => {
   const [viewMode, setViewMode] = useState<ViewMode>(initialViewMode);
   const [copiado, setCopiado] = useState(false);
   const [cartasNuevaRonda, setCartasNuevaRonda] = useState<4 | 5>(4);
+  const [alertaTragos, setAlertaTragos] = useState<DrinkAlertState | null>(null);
 
   const cambiarViewMode = useCallback((nuevoModo: ViewMode) => {
     setViewMode(nuevoModo);
     guardarViewMode(nuevoModo);
   }, []);
 
+  const descartarAlertaTragos = useCallback(() => {
+    setAlertaTragos(null);
+  }, []);
+
+  const prevSessionKeyRef = useRef<string | null>(null);
   const prevTragosRef = useRef<number | null>(null);
+  const prevFaseRef = useRef<FaseSala | null>(null);
   const prevDebeSacarRef = useRef<boolean>(false);
   const prevPerdedorResueltoRef = useRef<boolean>(false);
+  const seqAlertaRef = useRef<number>(0);
 
-  // Feedback háptico seguro al recibir tragos o al activarse tu turno de desempate
+  // Detección reactiva de tragos recibidos + acumulación en alerta y feedback háptico seguro
   useEffect(() => {
     if (!estadoSala) {
+      prevSessionKeyRef.current = null;
       prevTragosRef.current = null;
+      prevFaseRef.current = null;
       prevDebeSacarRef.current = false;
       prevPerdedorResueltoRef.current = false;
+      setAlertaTragos(null);
       return;
     }
 
+    const sessionKey = `${estadoSala.codigoSala}:${estadoSala.miJugadorId}`;
     const yo = estadoSala.jugadores.find((j) => j.id === estadoSala.miJugadorId);
     const misTragos = yo?.tragosTotales ?? 0;
     const debeSacarAhora = estadoSala.permisosCliente.debeSacarDesempate;
@@ -100,15 +113,54 @@ export const App: React.FC = () => {
       estadoSala.desempate?.resuelto && estadoSala.desempate.perdedorId === estadoSala.miJugadorId,
     );
 
-    const recibiTragos = prevTragosRef.current !== null && misTragos > prevTragosRef.current;
+    // Primera instantánea de esta sala/sesión (conexión inicial o reconexión): no disparamos alerta retroactiva
+    if (prevSessionKeyRef.current !== sessionKey) {
+      prevSessionKeyRef.current = sessionKey;
+      prevTragosRef.current = misTragos;
+      prevFaseRef.current = estadoSala.fase;
+      prevDebeSacarRef.current = debeSacarAhora;
+      prevPerdedorResueltoRef.current = perdiDesempateAhora;
+      setAlertaTragos(null);
+      return;
+    }
+
+    const tragosPrevios = prevTragosRef.current ?? misTragos;
+    const deltaTragos = misTragos - tragosPrevios;
     const turnoDesempateActivado = !prevDebeSacarRef.current && debeSacarAhora;
     const acaboDePerderDesempate = !prevPerdedorResueltoRef.current && perdiDesempateAhora;
 
-    if (recibiTragos || turnoDesempateActivado || acaboDePerderDesempate) {
+    if (estadoSala.fase === "SIN_INICIAR" || (misTragos === 0 && tragosPrevios > 0)) {
+      setAlertaTragos(null);
+    }
+
+    if (deltaTragos > 0) {
+      let motivo = "Penalización recibida en la partida";
+      if (estadoSala.fase === "PIRAMIDE") {
+        motivo = "Te han asignado tragos en La Pirámide";
+      } else if (prevFaseRef.current === "DESEMPATE") {
+        motivo = "Castigo por perder el Duelo de Desempate";
+      } else if (estadoSala.tableroBarco?.ultimoResultadoBarco === "REPETIDA") {
+        motivo = "Carta repetida en Paso 3 (sin reinicio)";
+      } else if (estadoSala.fase.startsWith("BARCO_PASO_")) {
+        motivo = "Castigo en Las 4 Pruebas de El Barco";
+      }
+
+      seqAlertaRef.current += 1;
+      const nextSeq = seqAlertaRef.current;
+
+      setAlertaTragos((prev) => ({
+        cantidad: (prev?.cantidad ?? 0) + deltaTragos,
+        acumulaciones: (prev?.acumulaciones ?? 0) + 1,
+        motivo,
+        updateSeq: nextSeq,
+      }));
+      vibrarSeguro(HAPTIC.drink);
+    } else if (turnoDesempateActivado || acaboDePerderDesempate) {
       vibrarSeguro(HAPTIC.drink);
     }
 
     prevTragosRef.current = misTragos;
+    prevFaseRef.current = estadoSala.fase;
     prevDebeSacarRef.current = debeSacarAhora;
     prevPerdedorResueltoRef.current = perdiDesempateAhora;
   }, [estadoSala]);
@@ -295,6 +347,9 @@ export const App: React.FC = () => {
           </div>
         </div>
       </header>
+
+      {/* Alerta visual y háptica inmediata al recibir tragos (solo UI local) */}
+      <DrinkAlertBanner alerta={alertaTragos} onDismiss={descartarAlertaTragos} />
 
       {/* Aviso de error de acción del servidor */}
       {errorMensaje && (

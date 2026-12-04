@@ -116,6 +116,49 @@
   }
 }
 
+@keyframes drinkToastIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -18px, 0) scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes drinkToastOut {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -12px, 0) scale(0.95);
+  }
+}
+
+@keyframes drinkCountPop {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.16);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes drinkCountdownBar {
+  0% {
+    transform: scaleX(1);
+  }
+  100% {
+    transform: scaleX(0);
+  }
+}
+
 /* ─────────────────────────── Fondo Taberna / Cubierta Nocturna ─────────────────────────── */
 
 .tavern-deck-bg {
@@ -217,6 +260,27 @@
   animation: subtleRise 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+.animate-drink-toast-in {
+  will-change: transform, opacity;
+  animation: drinkToastIn 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-drink-toast-out {
+  will-change: transform, opacity;
+  animation: drinkToastOut 220ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+.animate-drink-count-pop {
+  will-change: transform;
+  animation: drinkCountPop 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-drink-countdown {
+  will-change: transform;
+  transform-origin: left center;
+  animation: drinkCountdownBar 6500ms linear forwards;
+}
+
 /* ─────────────────────────── Volteo 3D de Baraja Española ─────────────────────────── */
 
 .card-3d-scene {
@@ -271,7 +335,11 @@
   .animate-tie-shake,
   .animate-loser-impact,
   .animate-emerald-beacon,
-  .animate-subtle-rise {
+  .animate-subtle-rise,
+  .animate-drink-toast-in,
+  .animate-drink-toast-out,
+  .animate-drink-count-pop,
+  .animate-drink-countdown {
     animation: none !important;
   }
 
