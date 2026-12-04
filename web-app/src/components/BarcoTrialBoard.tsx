@@ -1,14 +1,30 @@
-import React from "react";
+import React, { useEffect, useRef } from "react";
+import {
+  Anchor,
+  ArrowDown,
+  ArrowUp,
+  Check,
+  Eye,
+  Flame,
+  Layers,
+  MoveHorizontal,
+  Repeat2,
+  ShieldAlert,
+  Sparkles,
+} from "lucide-react";
 import {
   nombreLegibleCarta,
   nombrePaloUi,
+  nombreValorCarta,
   type FaseSala,
   type JugadorRemotoDto,
   type Palo,
   type TableroBarcoDto,
 } from "../types/protocol";
+import { PALOS_ORDEN, PALO_META, RANGOS_BARAJA_40 } from "../utils/barajaEspanola";
+import { HAPTIC, vibrarSeguro } from "../utils/haptics";
 import { PulsingDrinkBadge } from "./PulsingDrinkBadge";
-import { SpanishCard } from "./SpanishCard";
+import { SpanishCard, SuitGlyph } from "./SpanishCard";
 
 interface BarcoTrialBoardProps {
   fase: FaseSala;
@@ -19,8 +35,12 @@ interface BarcoTrialBoardProps {
   onResponder: (paso: number, eleccionBooleana?: boolean, eleccionPalo?: Palo) => void;
 }
 
-const PASOS = ["1. Par/Impar", "2. ↑ / ↓", "3. ↔", "4. Palo"];
-const PALOS: Palo[] = ["OROS", "COPAS", "ESPADAS", "BASTOS"];
+const PRUEBAS = [
+  { paso: 1, corto: "Par / Impar", titulo: "Par o Impar" },
+  { paso: 2, corto: "↑ / ↓", titulo: "Arriba o Abajo" },
+  { paso: 3, corto: "Dentro / Fuera", titulo: "Dentro o Fuera" },
+  { paso: 4, corto: "Palo", titulo: "Adivina el Palo" },
+] as const;
 
 export const BarcoTrialBoard: React.FC<BarcoTrialBoardProps> = ({
   fase,
@@ -30,6 +50,20 @@ export const BarcoTrialBoard: React.FC<BarcoTrialBoardProps> = ({
   puedoAccionar,
   onResponder,
 }) => {
+  const prevTotalReveladasRef = useRef<number>(tablero.cartasBarcoReveladas.length);
+
+  useEffect(() => {
+    const totalActual = tablero.cartasBarcoReveladas.length;
+    if (totalActual > prevTotalReveladasRef.current && tablero.ultimoResultadoBarco) {
+      if (tablero.ultimoResultadoBarco === "ACIERTO") {
+        vibrarSeguro(HAPTIC.success);
+      } else {
+        vibrarSeguro(HAPTIC.drink);
+      }
+    }
+    prevTotalReveladasRef.current = totalActual;
+  }, [tablero.cartasBarcoReveladas.length, tablero.ultimoResultadoBarco]);
+
   const pasoActual =
     fase === "BARCO_PASO_1_PAR_IMPAR"
       ? 1
@@ -41,117 +75,228 @@ export const BarcoTrialBoard: React.FC<BarcoTrialBoardProps> = ({
 
   const jugadorEnBarco = jugadores.find((j) => j.id === tablero.jugadorEnBarcoId);
   const ultimaCarta = tablero.cartasBarcoReveladas[tablero.cartasBarcoReveladas.length - 1] ?? null;
+  const rachaCompletada = tablero.rachaBarco.length;
+
+  const cartaPaso1 = tablero.rachaBarco[tablero.rachaBarco.length - 1] ?? null;
+  const valoresRacha = tablero.rachaBarco.map((c) => c.numero);
+  const minRango = valoresRacha.length > 0 ? Math.min(...valoresRacha) : 1;
+  const maxRango = valoresRacha.length > 0 ? Math.max(...valoresRacha) : 12;
+
+  const manejarEleccion = (paso: number, eleccionBooleana?: boolean, eleccionPalo?: Palo) => {
+    if (!puedoAccionar) return;
+    vibrarSeguro(HAPTIC.tap);
+    onResponder(paso, eleccionBooleana, eleccionPalo);
+  };
 
   return (
-    <div className="space-y-3">
-      {/* Cabecera de jugador en el Barco */}
-      <div className="flex items-center justify-between rounded-2xl border border-[#FFB703]/60 bg-[#151D2A] p-3.5 shadow">
-        <div>
-          <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#FFB703]">
-            EN EL BARCO
-          </p>
-          <p className="text-xl font-black text-white">{jugadorEnBarco?.nombre ?? "Jugador"}</p>
-          <p className="text-xs text-slate-400">Mazo: {cartasRestantesMazo} cartas</p>
-        </div>
-        <PulsingDrinkBadge drinkCount={tablero.tragosCastigoBarco} />
-      </div>
-
-      {/* Progreso 4 pasos */}
-      <div className="grid grid-cols-4 gap-1.5">
-        {PASOS.map((etiqueta, idx) => {
-          const n = idx + 1;
-          const estilo =
-            n < pasoActual
-              ? "bg-[#06D6A0] text-[#0D131F]"
-              : n === pasoActual
-                ? "bg-[#FFB703] text-[#0D131F]"
-                : "border border-[#2C3B57] bg-[#151D2A] text-slate-400";
-          return (
-            <div
-              key={etiqueta}
-              className={`rounded-lg py-1.5 text-center text-[10px] font-extrabold ${estilo}`}
-            >
-              {etiqueta}
+    <div className="animate-subtle-rise space-y-3.5">
+      {/* Cabecera del capitán condenado al Barco */}
+      <section className="tavern-panel flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-[#FFB703]/45 p-4">
+        <div className="flex items-center gap-3">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-[#FFB703]/50 bg-gradient-to-b from-[#1B2A45] to-[#0B1220] text-[#FFB703] shadow">
+            <Anchor className="h-6 w-6" />
+          </div>
+          <div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[10px] font-black uppercase tracking-[0.18em] text-[#FFB703]">
+                Las 4 Pruebas · En el Barco
+              </span>
+              {puedoAccionar && (
+                <span className="rounded-full bg-[#06D6A0]/20 px-2 py-0.5 text-[10px] font-black text-[#6FFFE0]">
+                  ¡Tu turno!
+                </span>
+              )}
             </div>
-          );
-        })}
-      </div>
+            <h2 className="font-display text-xl font-black text-white">
+              {jugadorEnBarco?.nombre ?? "Capitán"}
+            </h2>
+            <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-400">
+              <Layers className="h-3.5 w-3.5 text-[#FFB703]" />
+              Mazo restante:{" "}
+              <strong className="font-mono text-slate-200 tabular-nums">
+                {cartasRestantesMazo}
+              </strong>
+            </p>
+          </div>
+        </div>
 
-      {/* Banner de resultado del último intento */}
+        <div className="flex flex-col items-end gap-1">
+          <PulsingDrinkBadge drinkCount={tablero.tragosCastigoBarco} />
+          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            Castigo acumulado
+          </span>
+        </div>
+      </section>
+
+      {/* Indicador de racha de 4 aciertos seguidos */}
+      <section className="tavern-panel rounded-3xl border border-[#283956] p-3.5 sm:p-4">
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-[0.14em] text-[#FFD166]">
+            <Sparkles className="h-3.5 w-3.5 text-[#FFB703]" />
+            Racha para salvarte
+          </span>
+          <span className="rounded-full border border-[#06D6A0]/40 bg-[#06D6A0]/15 px-2.5 py-0.5 font-mono text-xs font-black text-[#6FFFE0] tabular-nums">
+            {rachaCompletada} / 4 seguidos
+          </span>
+        </div>
+
+        <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
+          {PRUEBAS.map(({ paso, corto }) => {
+            const completado = paso < pasoActual;
+            const actual = paso === pasoActual;
+            return (
+              <div
+                key={paso}
+                className={[
+                  "flex flex-col items-center justify-center rounded-2xl border px-1.5 py-2 text-center transition-colors",
+                  completado
+                    ? "border-[#06D6A0]/70 bg-[#06D6A0]/18 text-[#6FFFE0]"
+                    : actual
+                      ? "border-[#FFB703] bg-gradient-to-b from-[#FFB703]/25 to-[#FFB703]/10 text-[#FFF1C2] shadow-[0_0_16px_rgba(255,183,3,0.22)]"
+                      : "border-[#23324D] bg-[#09101D]/80 text-slate-500",
+                ].join(" ")}
+              >
+                <span
+                  className={[
+                    "mb-1 flex h-5 w-5 items-center justify-center rounded-full font-mono text-[10px] font-black",
+                    completado
+                      ? "bg-[#06D6A0] text-[#070B13]"
+                      : actual
+                        ? "bg-[#FFB703] text-[#070B13]"
+                        : "bg-[#1A263C] text-slate-400",
+                  ].join(" ")}
+                >
+                  {completado ? <Check className="h-3 w-3 stroke-[3]" /> : paso}
+                </span>
+                <span className="text-[10px] font-extrabold leading-tight sm:text-[11px]">
+                  {corto}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* 4 pedestales de cartas de la racha */}
+        <div className="mt-4 flex items-center justify-center gap-2 sm:gap-3">
+          {[0, 1, 2, 3].map((idx) => {
+            const carta = tablero.rachaBarco[idx];
+            const activo = idx + 1 === pasoActual;
+            if (carta) {
+              return (
+                <div key={carta.id} className="animate-card-enter flex flex-col items-center gap-1">
+                  <SpanishCard carta={carta} isFaceUp size="sm" highlighted />
+                  <span className="font-mono text-[10px] font-bold text-[#06D6A0]">
+                    P{idx + 1} ✓
+                  </span>
+                </div>
+              );
+            }
+            return (
+              <div key={idx} className="flex flex-col items-center gap-1">
+                <div
+                  className={[
+                    "flex h-[98px] w-[66px] flex-col items-center justify-center rounded-[10px] border-2 border-dashed sm:h-[110px] sm:w-[74px]",
+                    activo
+                      ? "border-[#FFB703] bg-[#FFB703]/10 text-[#FFD166] shadow-[0_0_18px_rgba(255,183,3,0.22)]"
+                      : "border-[#253552] bg-[#080E1A]/80 text-slate-600",
+                  ].join(" ")}
+                >
+                  <span className="font-display text-lg font-black">{activo ? "?" : idx + 1}</span>
+                  <span className="mt-0.5 text-[9px] font-bold uppercase tracking-wider opacity-80">
+                    {activo ? "Actual" : `Paso ${idx + 1}`}
+                  </span>
+                </div>
+                <span
+                  className={`font-mono text-[10px] font-bold ${
+                    activo ? "text-[#FFD166]" : "text-slate-500"
+                  }`}
+                >
+                  P{idx + 1}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Banner de feedback del último intento */}
       {ultimaCarta && tablero.ultimoResultadoBarco && (
         <div
+          key={`resultado-${tablero.cartasBarcoReveladas.length}`}
           className={[
-            "flex items-center justify-between gap-2 rounded-2xl border bg-[#151D2A] px-3 py-2.5 text-xs font-bold",
+            "flex items-center justify-between gap-3 rounded-2xl border px-3.5 py-3 text-xs font-bold shadow-lg",
             tablero.ultimoResultadoBarco === "ACIERTO"
-              ? "border-[#06D6A0] text-[#06D6A0]"
+              ? "animate-subtle-rise border-[#06D6A0]/70 bg-[#06D6A0]/14 text-[#A7F3D0]"
               : tablero.ultimoResultadoBarco === "FALLO"
-                ? "border-[#EF233C] text-white"
-                : "border-[#FFB703] text-[#FFD166]",
+                ? "animate-tie-shake border-[#EF233C]/80 bg-[#EF233C]/18 text-rose-100"
+                : "animate-subtle-rise border-[#FFB703]/80 bg-gradient-to-r from-[#FFB703]/20 to-[#EF233C]/16 text-[#FFF1C2]",
           ].join(" ")}
         >
-          <span>
-            {tablero.ultimoResultadoBarco === "ACIERTO" &&
-              `¡Acierto! Salió ${nombreLegibleCarta(ultimaCarta)}.`}
-            {tablero.ultimoResultadoBarco === "FALLO" &&
-              `¡Falló con ${nombreLegibleCarta(ultimaCarta)}! Bebe 1 y vuelve al Paso 1.`}
-            {tablero.ultimoResultadoBarco === "REPETIDA" &&
-              `¡Repetida (${nombreLegibleCarta(ultimaCarta)})! Bebe 1 y sigue en Paso 3.`}
-          </span>
-          {tablero.ultimoResultadoBarco !== "ACIERTO" && <PulsingDrinkBadge drinkCount={1} />}
+          <div className="flex min-w-0 items-center gap-2.5">
+            {tablero.ultimoResultadoBarco === "ACIERTO" && (
+              <Check className="h-4 w-4 shrink-0 text-[#06D6A0]" />
+            )}
+            {tablero.ultimoResultadoBarco === "FALLO" && (
+              <ShieldAlert className="h-4 w-4 shrink-0 text-[#EF233C]" />
+            )}
+            {tablero.ultimoResultadoBarco === "REPETIDA" && (
+              <Repeat2 className="h-4 w-4 shrink-0 text-[#FFB703]" />
+            )}
+            <span className="leading-snug">
+              {tablero.ultimoResultadoBarco === "ACIERTO" &&
+                `¡Acierto! Salió ${nombreLegibleCarta(ultimaCarta)}. Sigue tu racha.`}
+              {tablero.ultimoResultadoBarco === "FALLO" &&
+                `¡Falló con ${nombreLegibleCarta(ultimaCarta)}! Bebe 1 trago y vuelve al Paso 1.`}
+              {tablero.ultimoResultadoBarco === "REPETIDA" &&
+                `¡Carta repetida (${nombreLegibleCarta(ultimaCarta)})! Bebe 1 trago, SIN reinicio: continúas en Paso 3.`}
+            </span>
+          </div>
+          {tablero.ultimoResultadoBarco !== "ACIERTO" && (
+            <PulsingDrinkBadge drinkCount={1} compact />
+          )}
         </div>
       )}
 
-      {/* 4 huecos de racha */}
-      <div className="flex items-center justify-center gap-2 py-1">
-        {[0, 1, 2, 3].map((idx) => {
-          const carta = tablero.rachaBarco[idx];
-          if (carta) {
-            return <SpanishCard key={carta.id} carta={carta} isFaceUp size="sm" highlighted />;
-          }
-          const activo = idx + 1 === pasoActual;
-          return (
-            <div
-              key={idx}
-              className={[
-                "flex h-[92px] w-[62px] items-center justify-center rounded-lg border text-sm font-black",
-                activo
-                  ? "border-[#FFB703] bg-[#151D2A] text-[#FFD166] shadow-[0_0_12px_rgba(255,183,3,0.3)]"
-                  : "border-[#2C3B57] bg-[#0D131F]/60 text-slate-500",
-              ].join(" ")}
-            >
-              {activo ? "?" : `P${idx + 1}`}
-            </div>
-          );
-        })}
-      </div>
-
-      {/* Controles interactivos (habilitados solo cuando puedoAccionar === true) */}
-      <div className="rounded-2xl border border-[#2C3B57] bg-[#151D2A] p-4">
+      {/* Panel de decisión en zona ergonómica inferior */}
+      <section className="tavern-panel rounded-3xl border border-[#FFB703]/35 p-4 sm:p-5">
         {!puedoAccionar && (
-          <p className="mb-2 text-center text-xs font-bold text-[#FFD166]">
+          <div className="mb-3 flex items-center justify-center gap-1.5 rounded-xl border border-[#283956] bg-[#070B13]/85 px-3 py-2 text-xs font-bold text-[#FFD166]">
+            <Eye className="h-3.5 w-3.5 text-[#FFB703]" />
             Observando el turno de {jugadorEnBarco?.nombre ?? "otro jugador"}…
-          </p>
+          </div>
         )}
 
         {pasoActual === 1 && (
           <div className="space-y-3">
-            <p className="text-sm font-extrabold text-white">Paso 1 · ¿PAR o IMPAR?</p>
+            <div>
+              <p className="text-[11px] font-black uppercase tracking-[0.14em] text-[#FFB703]">
+                Prueba 1 de 4 · Paridad
+              </p>
+              <h3 className="mt-0.5 font-display text-lg font-black text-white">
+                ¿La carta será PAR o IMPAR?
+              </h3>
+              <p className="mt-0.5 text-[11px] text-slate-400">
+                Baraja de 40: Sota (10) y Rey (12) son pares · Caballo (11) y As (1) son impares.
+              </p>
+            </div>
             <div className="grid grid-cols-2 gap-3">
               <button
                 type="button"
                 disabled={!puedoAccionar}
-                onClick={() => onResponder(1, true)}
-                className="rounded-2xl bg-[#FFB703] py-3.5 text-sm font-black text-[#0D131F] disabled:bg-[#2C3B57] disabled:text-slate-400"
+                onClick={() => manejarEleccion(1, true)}
+                className="flex min-h-[60px] flex-col items-center justify-center rounded-2xl bg-gradient-to-b from-[#FFD166] via-[#FFB703] to-[#E59A00] px-3 py-3 text-[#070B13] shadow-lg transition-transform active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-none disabled:bg-[#1B263B] disabled:text-slate-500 disabled:shadow-none"
               >
-                PAR
+                <span className="text-base font-black tracking-wider">PAR</span>
+                <span className="font-mono text-[10px] font-bold opacity-80">2 · 4 · 6 · 10 · 12</span>
               </button>
               <button
                 type="button"
                 disabled={!puedoAccionar}
-                onClick={() => onResponder(1, false)}
-                className="rounded-2xl bg-[#EF233C] py-3.5 text-sm font-black text-white disabled:bg-[#2C3B57] disabled:text-slate-400"
+                onClick={() => manejarEleccion(1, false)}
+                className="flex min-h-[60px] flex-col items-center justify-center rounded-2xl bg-gradient-to-b from-[#F43F5E] via-[#EF233C] to-[#C81E32] px-3 py-3 text-white shadow-lg transition-transform active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-none disabled:bg-[#1B263B] disabled:text-slate-500 disabled:shadow-none"
               >
-                IMPAR
+                <span className="text-base font-black tracking-wider">IMPAR</span>
+                <span className="font-mono text-[10px] font-bold opacity-85">1 · 3 · 5 · 7 · 11</span>
               </button>
             </div>
           </div>
@@ -159,26 +304,41 @@ export const BarcoTrialBoard: React.FC<BarcoTrialBoardProps> = ({
 
         {pasoActual === 2 && (
           <div className="space-y-3">
-            <p className="text-sm font-extrabold text-white">
-              Paso 2 · ¿ARRIBA o ABAJO del{" "}
-              {tablero.rachaBarco[tablero.rachaBarco.length - 1]?.numero ?? "?"}?
-            </p>
+            <div>
+              <p className="text-[11px] font-black uppercase tracking-[0.14em] text-[#FFB703]">
+                Prueba 2 de 4 · Altura
+              </p>
+              <h3 className="mt-0.5 font-display text-lg font-black text-white">
+                ¿ARRIBA o ABAJO del{" "}
+                <span className="text-[#FFD166]">
+                  {cartaPaso1
+                    ? `${nombreValorCarta(cartaPaso1.numero)} (${cartaPaso1.numero})`
+                    : "?"}
+                </span>
+                ?
+              </h3>
+              <p className="mt-0.5 text-[11px] text-slate-400">
+                Si sale el mismo valor exacto, fallas: bebes 1 y reinicias al Paso 1.
+              </p>
+            </div>
             <div className="grid grid-cols-2 gap-3">
               <button
                 type="button"
                 disabled={!puedoAccionar}
-                onClick={() => onResponder(2, true)}
-                className="rounded-2xl bg-[#FFB703] py-3.5 text-sm font-black text-[#0D131F] disabled:bg-[#2C3B57] disabled:text-slate-400"
+                onClick={() => manejarEleccion(2, true)}
+                className="flex min-h-[58px] items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#FFD166] via-[#FFB703] to-[#E59A00] px-4 py-3.5 text-sm font-black uppercase tracking-wider text-[#070B13] shadow-lg transition-transform active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-none disabled:bg-[#1B263B] disabled:text-slate-500 disabled:shadow-none"
               >
-                ARRIBA ↑
+                <ArrowUp className="h-5 w-5 stroke-[2.6]" />
+                Arriba
               </button>
               <button
                 type="button"
                 disabled={!puedoAccionar}
-                onClick={() => onResponder(2, false)}
-                className="rounded-2xl bg-[#EF233C] py-3.5 text-sm font-black text-white disabled:bg-[#2C3B57] disabled:text-slate-400"
+                onClick={() => manejarEleccion(2, false)}
+                className="flex min-h-[58px] items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#F43F5E] via-[#EF233C] to-[#C81E32] px-4 py-3.5 text-sm font-black uppercase tracking-wider text-white shadow-lg transition-transform active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-none disabled:bg-[#1B263B] disabled:text-slate-500 disabled:shadow-none"
               >
-                ABAJO ↓
+                <ArrowDown className="h-5 w-5 stroke-[2.6]" />
+                Abajo
               </button>
             </div>
           </div>
@@ -186,27 +346,71 @@ export const BarcoTrialBoard: React.FC<BarcoTrialBoardProps> = ({
 
         {pasoActual === 3 && (
           <div className="space-y-3">
-            <p className="text-sm font-extrabold text-white">
-              Paso 3 · ¿DENTRO o FUERA entre{" "}
-              {Math.min(...tablero.rachaBarco.map((c) => c.numero))} y{" "}
-              {Math.max(...tablero.rachaBarco.map((c) => c.numero))}?
-            </p>
+            <div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-[11px] font-black uppercase tracking-[0.14em] text-[#FFB703]">
+                  Prueba 3 de 4 · Rango
+                </p>
+                <span className="inline-flex items-center gap-1 rounded-full border border-[#FFB703]/45 bg-[#FFB703]/12 px-2.5 py-0.5 text-[10px] font-extrabold text-[#FFD166]">
+                  <Repeat2 className="h-3 w-3" />
+                  Repetida = 1 trago · SIN reinicio
+                </span>
+              </div>
+              <h3 className="mt-1 font-display text-lg font-black text-white">
+                ¿DENTRO o FUERA entre{" "}
+                <span className="text-[#FFD166]">{minRango}</span> y{" "}
+                <span className="text-[#FFD166]">{maxRango}</span>?
+              </h3>
+            </div>
+
+            {/* Escala visual de la baraja española de 40 cartas (sin 8 ni 9) */}
+            <div className="rounded-2xl border border-[#23324D] bg-[#070B13]/85 p-2.5">
+              <div className="grid grid-cols-10 gap-1">
+                {RANGOS_BARAJA_40.map((valor) => {
+                  const esExtremo = valor === minRango || valor === maxRango;
+                  const esDentro = valor > minRango && valor < maxRango;
+                  return (
+                    <span
+                      key={valor}
+                      className={[
+                        "flex h-7 items-center justify-center rounded-lg font-mono text-[11px] font-black tabular-nums",
+                        esExtremo
+                          ? "border border-[#FFB703] bg-[#FFB703]/25 text-[#FFD166]"
+                          : esDentro
+                            ? "border border-[#06D6A0]/55 bg-[#06D6A0]/18 text-[#6FFFE0]"
+                            : "border border-[#23324D] bg-[#111A2B] text-slate-400",
+                      ].join(" ")}
+                    >
+                      {valor}
+                    </span>
+                  );
+                })}
+              </div>
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[10px] font-bold">
+                <span className="text-[#6FFFE0]">■ Dentro ({minRango} &lt; x &lt; {maxRango})</span>
+                <span className="text-[#FFD166]">■ Extremo = Repetida (no reinicia)</span>
+                <span className="text-slate-400">■ Fuera</span>
+              </div>
+            </div>
+
             <div className="grid grid-cols-2 gap-3">
               <button
                 type="button"
                 disabled={!puedoAccionar}
-                onClick={() => onResponder(3, true)}
-                className="rounded-2xl bg-[#FFB703] py-3.5 text-sm font-black text-[#0D131F] disabled:bg-[#2C3B57] disabled:text-slate-400"
+                onClick={() => manejarEleccion(3, true)}
+                className="flex min-h-[58px] items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#34D399] via-[#06D6A0] to-[#059669] px-4 py-3.5 text-sm font-black uppercase tracking-wider text-[#070B13] shadow-lg transition-transform active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-none disabled:bg-[#1B263B] disabled:text-slate-500 disabled:shadow-none"
               >
-                DENTRO
+                <MoveHorizontal className="h-5 w-5" />
+                Dentro
               </button>
               <button
                 type="button"
                 disabled={!puedoAccionar}
-                onClick={() => onResponder(3, false)}
-                className="rounded-2xl bg-[#EF233C] py-3.5 text-sm font-black text-white disabled:bg-[#2C3B57] disabled:text-slate-400"
+                onClick={() => manejarEleccion(3, false)}
+                className="flex min-h-[58px] items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#F43F5E] via-[#EF233C] to-[#C81E32] px-4 py-3.5 text-sm font-black uppercase tracking-wider text-white shadow-lg transition-transform active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-none disabled:bg-[#1B263B] disabled:text-slate-500 disabled:shadow-none"
               >
-                FUERA
+                <Flame className="h-4 w-4" />
+                Fuera
               </button>
             </div>
           </div>
@@ -214,23 +418,42 @@ export const BarcoTrialBoard: React.FC<BarcoTrialBoardProps> = ({
 
         {pasoActual === 4 && (
           <div className="space-y-3">
-            <p className="text-sm font-extrabold text-white">Paso 4 · Adivina el PALO</p>
+            <div>
+              <p className="text-[11px] font-black uppercase tracking-[0.14em] text-[#06D6A0]">
+                Prueba final · 4 de 4
+              </p>
+              <h3 className="mt-0.5 font-display text-lg font-black text-white">
+                ¡Adivina el PALO para sobrevivir al Barco!
+              </h3>
+            </div>
             <div className="grid grid-cols-2 gap-2.5">
-              {PALOS.map((palo) => (
-                <button
-                  key={palo}
-                  type="button"
-                  disabled={!puedoAccionar}
-                  onClick={() => onResponder(4, undefined, palo)}
-                  className="rounded-2xl border border-[#FFB703]/60 bg-[#0D131F] py-3 text-sm font-black text-[#FFD166] transition active:scale-95 disabled:border-[#2C3B57] disabled:text-slate-500"
-                >
-                  {nombrePaloUi(palo)}
-                </button>
-              ))}
+              {PALOS_ORDEN.map((palo) => {
+                const meta = PALO_META[palo];
+                return (
+                  <button
+                    key={palo}
+                    type="button"
+                    disabled={!puedoAccionar}
+                    onClick={() => manejarEleccion(4, undefined, palo)}
+                    className={[
+                      "flex min-h-[60px] items-center justify-center gap-2.5 rounded-2xl border bg-[#09101D]/95 px-3 py-3 text-left transition-transform active:scale-[0.97] disabled:cursor-not-allowed disabled:border-[#23324D] disabled:opacity-45",
+                      meta.badgeBorder,
+                    ].join(" ")}
+                  >
+                    <SuitGlyph palo={palo} className="h-7 w-7 shrink-0" />
+                    <div>
+                      <p className={`text-sm font-black ${meta.badgeText}`}>{nombrePaloUi(palo)}</p>
+                      <p className="text-[10px] font-semibold text-slate-400">
+                        {meta.descripcionPinta}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           </div>
         )}
-      </div>
+      </section>
     </div>
   );
 };

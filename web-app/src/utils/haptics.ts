@@ -1,10 +1,24 @@
+/** Patrones táctiles sutiles para interacciones en móvil. */
+export const HAPTIC = {
+  tap: 12,
+  select: 18,
+  cardFlip: 24,
+  success: [22, 35, 34] as number[],
+  drink: [85, 45, 85] as number[],
+  tie: [45, 40, 45, 40, 70] as number[],
+};
+
 /**
  * Dispara feedback háptico de forma segura en dispositivos compatibles (Android Chrome / PWA).
- * En navegadores que no implementan Vibration API (p. ej. iOS Safari) es un no-op silencioso.
+ * En navegadores que no implementan Vibration API (p. ej. iOS Safari o escritorio) es un no-op silencioso.
  */
-export function vibrarSeguro(patron: number | number[] = [100, 50, 100]): void {
+export function vibrarSeguro(patron: number | number[] = HAPTIC.drink): void {
   try {
-    if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+    if (
+      typeof navigator !== "undefined" &&
+      "vibrate" in navigator &&
+      typeof navigator.vibrate === "function"
+    ) {
       navigator.vibrate(patron);
     }
   } catch {

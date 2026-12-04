@@ -2,13 +2,27 @@
 @tailwind components;
 @tailwind utilities;
 
-@keyframes seaGradientShift {
+@layer base {
+  html,
+  body,
+  #root {
+    overflow-x: hidden;
+    background-color: #070b13;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+/* ─────────────────────────── Keyframes 60fps (transform + opacity) ─────────────────────────── */
+
+@keyframes lanternFloat {
   0%,
   100% {
-    background-position: 50% 0%;
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.52;
   }
   50% {
-    background-position: 50% 100%;
+    transform: translate3d(0, 10px, 0) scale(1.06);
+    opacity: 0.72;
   }
 }
 
@@ -18,24 +32,196 @@
     transform: scale(1);
   }
   50% {
-    transform: scale(1.12);
+    transform: scale(1.08);
   }
 }
 
-.pirate-sea-bg {
-  background: linear-gradient(180deg, #0d131f 0%, #151d2a 50%, #0d131f 100%);
-  background-size: 100% 220%;
-  animation: seaGradientShift 9s ease-in-out infinite;
+@keyframes badgeHaloPulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scale(1.22);
+    opacity: 0;
+  }
 }
+
+@keyframes cardEntrance {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes tieTensionShake {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  18% {
+    transform: translate3d(-5px, 0, 0);
+  }
+  36% {
+    transform: translate3d(5px, 0, 0);
+  }
+  54% {
+    transform: translate3d(-3px, 0, 0);
+  }
+  72% {
+    transform: translate3d(3px, 0, 0);
+  }
+}
+
+@keyframes loserImpact {
+  0% {
+    transform: scale(1);
+  }
+  30% {
+    transform: scale(1.06);
+  }
+  65% {
+    transform: scale(0.985);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes emeraldBeacon {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.035);
+  }
+}
+
+@keyframes subtleRise {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* ─────────────────────────── Fondo Taberna / Cubierta Nocturna ─────────────────────────── */
+
+.tavern-deck-bg {
+  position: relative;
+  background-color: #070b13;
+  background-image:
+    radial-gradient(ellipse 85% 55% at 50% -8%, rgba(255, 183, 3, 0.14) 0%, rgba(245, 158, 11, 0.04) 42%, transparent 72%),
+    radial-gradient(ellipse 70% 50% at 15% 88%, rgba(6, 214, 160, 0.06) 0%, transparent 65%),
+    radial-gradient(ellipse 65% 48% at 88% 85%, rgba(239, 35, 60, 0.08) 0%, transparent 65%),
+    linear-gradient(180deg, #070b13 0%, #0d1524 46%, #09101c 100%);
+}
+
+/* Viñeteado cinematográfico + trama sutil de carta náutica */
+.tavern-deck-bg::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background-image:
+    radial-gradient(circle at 50% 42%, transparent 44%, rgba(3, 5, 10, 0.72) 100%),
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 209, 102, 0.016) 0px,
+      rgba(255, 209, 102, 0.016) 1px,
+      transparent 1px,
+      transparent 44px
+    );
+}
+
+/* Farol cálido flotando sobre la mesa (GPU transform + opacity) */
+.tavern-lantern-glow {
+  position: fixed;
+  top: -120px;
+  left: 50%;
+  width: min(680px, 120vw);
+  height: 360px;
+  margin-left: calc(min(680px, 120vw) / -2);
+  border-radius: 9999px;
+  pointer-events: none;
+  z-index: 0;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(255, 183, 3, 0.18) 0%,
+    rgba(245, 158, 11, 0.07) 42%,
+    transparent 74%
+  );
+  will-change: transform, opacity;
+  animation: lanternFloat 10s ease-in-out infinite;
+}
+
+/* Superficie de panel tipo madera oscura y latón */
+.tavern-panel {
+  background: linear-gradient(180deg, rgba(20, 31, 50, 0.92) 0%, rgba(12, 19, 32, 0.95) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 215, 128, 0.12),
+    0 14px 36px -12px rgba(0, 0, 0, 0.7);
+}
+
+.tavern-panel-deep {
+  background: linear-gradient(180deg, rgba(11, 17, 29, 0.94) 0%, rgba(7, 11, 19, 0.97) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 215, 128, 0.07);
+}
+
+/* ─────────────────────────── Clases de animación 60fps ─────────────────────────── */
 
 .animate-drink-pulse {
-  animation: drinkPulse 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  will-change: transform;
+  animation: drinkPulse 1.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
-/* Volteo 3D compatible con iOS Safari y Android Chrome */
+.animate-badge-halo {
+  will-change: transform, opacity;
+  animation: badgeHaloPulse 1.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.animate-card-enter {
+  will-change: transform, opacity;
+  animation: cardEntrance 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-tie-shake {
+  will-change: transform;
+  animation: tieTensionShake 460ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+.animate-loser-impact {
+  will-change: transform;
+  animation: loserImpact 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-emerald-beacon {
+  will-change: transform, opacity;
+  animation: emeraldBeacon 1.8s ease-in-out infinite;
+}
+
+.animate-subtle-rise {
+  will-change: transform, opacity;
+  animation: subtleRise 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* ─────────────────────────── Volteo 3D de Baraja Española ─────────────────────────── */
+
 .card-3d-scene {
-  perspective: 1000px;
-  -webkit-perspective: 1000px;
+  perspective: 1100px;
+  -webkit-perspective: 1100px;
 }
 
 .card-3d-inner {
@@ -44,7 +230,8 @@
   height: 100%;
   transform-style: preserve-3d;
   -webkit-transform-style: preserve-3d;
-  transition: transform 600ms cubic-bezier(0.4, 0, 0.2, 1);
+  will-change: transform;
+  transition: transform 620ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .card-3d-inner.is-flipped {
@@ -58,10 +245,11 @@
   -webkit-backface-visibility: hidden;
   border-radius: inherit;
   overflow: hidden;
+  transform: translateZ(0);
 }
 
 .card-3d-front {
-  transform: rotateY(180deg);
+  transform: rotateY(180deg) translateZ(0);
 }
 
 /* Ocultar scrollbar horizontal sin perder el gesto táctil en Safari/Chrome móvil */
@@ -71,4 +259,29 @@
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
+}
+
+/* ─────────────────────────── Accesibilidad: Prefers Reduced Motion ─────────────────────────── */
+
+@media (prefers-reduced-motion: reduce) {
+  .tavern-lantern-glow,
+  .animate-drink-pulse,
+  .animate-badge-halo,
+  .animate-card-enter,
+  .animate-tie-shake,
+  .animate-loser-impact,
+  .animate-emerald-beacon,
+  .animate-subtle-rise {
+    animation: none !important;
+  }
+
+  .card-3d-inner {
+    transition-duration: 1ms !important;
+  }
+
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+  }
 }

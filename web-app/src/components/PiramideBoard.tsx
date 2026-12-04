@@ -1,11 +1,22 @@
 import React, { useMemo, useState } from "react";
 import {
+  ArrowUp,
+  Eye,
+  Flame,
+  Layers,
+  Sparkles,
+  Wine,
+  X,
+} from "lucide-react";
+import {
   nombreLegibleCarta,
   nombreValorCarta,
+  type CartaDto,
   type CartaPiramideDto,
   type JugadorRemotoDto,
   type TableroPiramideDto,
 } from "../types/protocol";
+import { HAPTIC, vibrarSeguro } from "../utils/haptics";
 import { PulsingDrinkBadge } from "./PulsingDrinkBadge";
 import { SpanishCard } from "./SpanishCard";
 
@@ -13,6 +24,7 @@ interface PiramideBoardProps {
   tablero: TableroPiramideDto;
   jugadores: JugadorRemotoDto[];
   miJugadorId: string;
+  manoPrivada: CartaDto[];
   tragosPendientes: Record<string, number>;
   cartasRestantesMazo: number;
   puedoDestapar: boolean;
@@ -20,10 +32,19 @@ interface PiramideBoardProps {
   onRepartirTragos: (asignaciones: Record<string, number>) => void;
 }
 
+const ETIQUETA_FILA: Record<number, string> = {
+  1: "Cima",
+  2: "Nivel 2",
+  3: "Nivel 3",
+  4: "Nivel 4",
+  5: "Base",
+};
+
 export const PiramideBoard: React.FC<PiramideBoardProps> = ({
   tablero,
   jugadores,
   miJugadorId,
+  manoPrivada,
   tragosPendientes,
   cartasRestantesMazo,
   puedoDestapar,
@@ -35,6 +56,17 @@ export const PiramideBoard: React.FC<PiramideBoardProps> = ({
 
   const cartaActual: CartaPiramideDto | null =
     tablero.indiceCartaActual >= 0 ? (tablero.cartas[tablero.indiceCartaActual] ?? null) : null;
+
+  const numerosEnMiMano = useMemo(
+    () => new Set(manoPrivada.map((c) => c.numero)),
+    [manoPrivada],
+  );
+
+  const coincidenciasActivas = useMemo(() => {
+    if (!cartaActual?.revelada || !cartaActual.carta) return 0;
+    const numeroActivo = cartaActual.carta.numero;
+    return manoPrivada.filter((c) => c.numero === numeroActivo).length;
+  }, [cartaActual, manoPrivada]);
 
   const porFila = useMemo(() => {
     return [1, 2, 3, 4, 5].map((fila) => ({
@@ -54,106 +86,129 @@ export const PiramideBoard: React.FC<PiramideBoardProps> = ({
 
   const piramideCompleta = tablero.indiceCartaActual >= tablero.cartas.length - 1;
   const reveladas = Math.max(0, tablero.indiceCartaActual + 1);
+  const porcentajeProgreso = Math.round((reveladas / Math.max(1, tablero.cartas.length)) * 100);
 
   const abrirModalReparto = () => {
+    vibrarSeguro(HAPTIC.tap);
     setAsignaciones(Object.fromEntries(destinos.map((d) => [d.id, 0])));
     setAbiertoReparto(true);
   };
 
-  return (
+  const renderSpotlightYControles = () => (
     <div className="space-y-3">
-      {/* Barra superior compacta de progreso */}
-      <div className="flex items-center justify-between text-xs font-bold">
-        <span className="rounded-lg border border-[#2C3B57] bg-[#151D2A] px-2.5 py-1 text-slate-200">
-          Pirámide {reveladas} / {tablero.cartas.length}
-        </span>
-        <span className="rounded-lg border border-[#2C3B57] bg-[#151D2A] px-2.5 py-1 text-slate-200">
-          Mazo: {cartasRestantesMazo}
-        </span>
-      </div>
-
-      {/* Banner de carta activa */}
-      <div className="rounded-2xl border border-[#2C3B57] bg-[#151D2A]/95 p-3 shadow">
+      {/* Tarjeta de Carta Activa + coincidencia con miManoPrivada */}
+      <div
+        className={[
+          "tavern-panel rounded-3xl border p-3.5 transition-colors",
+          coincidenciasActivas > 0
+            ? "border-[#06D6A0]/70"
+            : cartaActual?.revelada
+              ? "border-[#FFB703]/45"
+              : "border-[#283956]",
+        ].join(" ")}
+      >
         {cartaActual?.revelada && cartaActual.carta ? (
-          <div className="flex items-center gap-3">
-            <SpanishCard carta={cartaActual.carta} isFaceUp size="xs" />
-            <div className="min-w-0 flex-1">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-[#FFD166]">
-                Fila {cartaActual.fila}
-              </p>
-              <p className="truncate text-sm font-black text-white">
-                {nombreLegibleCarta(cartaActual.carta)}
-              </p>
-              <p className="text-[11px] text-slate-300">
-                Si tienes un {nombreValorCarta(cartaActual.carta.numero)} ({cartaActual.carta.numero}),
-                descarta abajo y reparte.
-              </p>
+          <div className="space-y-2.5">
+            <div className="flex items-center gap-3">
+              <SpanishCard
+                carta={cartaActual.carta}
+                isFaceUp
+                size="sm"
+                activeFocus={coincidenciasActivas === 0}
+                highlighted={coincidenciasActivas > 0}
+              />
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="rounded-md bg-[#FFB703]/20 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-[#FFD166]">
+                    Fila {cartaActual.fila} · {ETIQUETA_FILA[cartaActual.fila]}
+                  </span>
+                </div>
+                <p className="mt-1 truncate font-display text-base font-black text-white sm:text-lg">
+                  {nombreLegibleCarta(cartaActual.carta)}
+                </p>
+                <p className="mt-0.5 text-[11px] leading-snug text-slate-300">
+                  Valor{" "}
+                  <strong className="text-[#FFD166]">
+                    {nombreValorCarta(cartaActual.carta.numero)} ({cartaActual.carta.numero})
+                  </strong>{" "}
+                  · cada carta echada reparte{" "}
+                  <strong className="text-rose-300">
+                    {cartaActual.tragosAsignados}{" "}
+                    {cartaActual.tragosAsignados === 1 ? "trago" : "tragos"}
+                  </strong>
+                  .
+                </p>
+              </div>
+              <PulsingDrinkBadge drinkCount={cartaActual.tragosAsignados} />
             </div>
-            <PulsingDrinkBadge drinkCount={cartaActual.tragosAsignados} />
+
+            {coincidenciasActivas > 0 && (
+              <div className="animate-subtle-rise flex items-center justify-between gap-2 rounded-2xl border border-[#06D6A0]/55 bg-[#06D6A0]/15 px-3 py-2 text-xs font-bold text-[#6FFFE0]">
+                <span className="flex items-center gap-1.5">
+                  <Sparkles className="h-4 w-4 shrink-0 text-[#06D6A0]" />
+                  ¡Tienes {coincidenciasActivas}{" "}
+                  {coincidenciasActivas === 1 ? "carta coincidente" : "cartas coincidentes"} en tu
+                  mano!
+                </span>
+                <span className="shrink-0 font-mono text-[11px] font-black text-white">
+                  Hasta {coincidenciasActivas * cartaActual.tragosAsignados}t
+                </span>
+              </div>
+            )}
           </div>
         ) : (
-          <p className="text-center text-xs font-medium text-slate-300">
-            Se destapa de abajo a arriba (Fila 5 → Fila 1). El anfitrión destapa la primera carta.
-          </p>
-        )}
-      </div>
-
-      {/* Tablero triangular de 5 filas */}
-      <div className="flex flex-col items-center gap-1.5 py-1">
-        {porFila.map(({ fila, tragos, cartas }) => {
-          const activa = cartaActual?.fila === fila;
-          return (
-            <div key={fila} className="flex items-center justify-center gap-1.5">
-              <span
-                className={[
-                  "w-7 rounded-md py-0.5 text-center text-[10px] font-black",
-                  activa
-                    ? "bg-[#FFB703] text-[#0D131F]"
-                    : "border border-[#2C3B57] bg-[#151D2A] text-slate-400",
-                ].join(" ")}
-              >
-                ×{tragos}
-              </span>
-              <div className="flex items-center gap-1">
-                {cartas.map((c) => {
-                  const esActual =
-                    cartaActual?.fila === c.fila && cartaActual?.posicion === c.posicion;
-                  return (
-                    <SpanishCard
-                      key={`${c.fila}-${c.posicion}`}
-                      carta={c.carta}
-                      isFaceUp={c.revelada}
-                      size="xs"
-                      selected={esActual}
-                    />
-                  );
-                })}
-              </div>
+          <div className="flex items-center gap-3 py-1">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-[#FFB703]/35 bg-[#070B13] text-[#FFB703]">
+              <ArrowUp className="h-5 w-5" />
             </div>
-          );
-        })}
+            <div>
+              <p className="text-xs font-extrabold uppercase tracking-wider text-[#FFD166]">
+                La Pirámide · 5 Filas / 15 Cartas
+              </p>
+              <p className="mt-0.5 text-xs text-slate-300">
+                Se destapa de <strong className="text-white">Fila 5 (1 trago)</strong> hacia{" "}
+                <strong className="text-[#FFD166]">Fila 1 (5 tragos)</strong>. El capitán levanta la
+                primera carta.
+              </p>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Tragos pendientes por repartir */}
       {entradasPendientes.length > 0 && (
-        <div className="rounded-2xl border border-[#EF233C]/70 bg-[#151D2A] p-3">
-          <p className="mb-2 text-xs font-extrabold uppercase tracking-wider text-[#FFD166]">
-            Tragos pendientes de repartir
-          </p>
+        <div className="tavern-panel animate-subtle-rise rounded-3xl border border-[#EF233C]/70 p-3.5">
+          <div className="mb-2.5 flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-[0.12em] text-rose-200">
+              <Wine className="h-4 w-4 text-[#EF233C]" />
+              Tragos pendientes de repartir
+            </span>
+          </div>
           <div className="space-y-2">
             {entradasPendientes.map(([id, cantidad]) => {
               const nombre = jugadores.find((j) => j.id === id)?.nombre ?? id;
               const esMio = id === miJugadorId;
               return (
-                <div key={id} className="flex items-center justify-between gap-2">
-                  <span className="truncate text-xs font-bold text-white">{nombre}</span>
+                <div
+                  key={id}
+                  className={[
+                    "flex items-center justify-between gap-2 rounded-2xl border px-3 py-2",
+                    esMio
+                      ? "border-[#FFB703]/55 bg-[#FFB703]/10"
+                      : "border-[#283956] bg-[#070B13]/80",
+                  ].join(" ")}
+                >
+                  <span className="truncate text-xs font-extrabold text-white">
+                    {nombre}
+                    {esMio ? " (Tú)" : ""}
+                  </span>
                   <div className="flex items-center gap-2">
-                    <PulsingDrinkBadge drinkCount={cantidad} />
+                    <PulsingDrinkBadge drinkCount={cantidad} compact />
                     {esMio && (
                       <button
                         type="button"
                         onClick={abrirModalReparto}
-                        className="rounded-xl bg-[#FFB703] px-3 py-1.5 text-xs font-black text-[#0D131F]"
+                        className="min-h-[38px] rounded-xl bg-gradient-to-b from-[#FFD166] to-[#F59E0B] px-3.5 py-1.5 text-xs font-black uppercase tracking-wider text-[#070B13] shadow transition active:scale-95"
                       >
                         Repartir
                       </button>
@@ -166,73 +221,274 @@ export const PiramideBoard: React.FC<PiramideBoardProps> = ({
         </div>
       )}
 
-      {/* Botón principal de avance (habilitado para el host si no hay tragos pendientes) */}
+      {/* Botón principal de avance (zona ergonómica inferior) */}
       <button
         type="button"
         disabled={!puedoDestapar || entradasPendientes.length > 0}
-        onClick={onDestapar}
-        className="w-full rounded-2xl bg-[#FFB703] py-3 text-sm font-black uppercase tracking-wider text-[#0D131F] shadow-lg transition active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-[#2C3B57] disabled:text-slate-400"
+        onClick={() => {
+          vibrarSeguro(HAPTIC.cardFlip);
+          onDestapar();
+        }}
+        className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#FFD166] via-[#FFB703] to-[#E59A00] px-4 py-3.5 text-xs font-black uppercase tracking-[0.14em] text-[#070B13] shadow-[0_10px_26px_-6px_rgba(255,183,3,0.52)] transition-transform active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-none disabled:bg-[#1B263B] disabled:text-slate-400 disabled:shadow-none sm:text-sm"
       >
-        {piramideCompleta ? "Cerrar pirámide e ir al Barco" : "Destapar siguiente carta"}
+        <Eye className="h-4 w-4" />
+        {entradasPendientes.length > 0
+          ? "Esperando reparto de tragos…"
+          : !puedoDestapar
+            ? "El capitán destapa la siguiente carta…"
+            : piramideCompleta
+              ? "Cerrar pirámide e ir al Barco"
+              : "Destapar siguiente carta"}
       </button>
+    </div>
+  );
 
-      {/* Modal de reparto de tragos */}
+  return (
+    <div className="animate-subtle-rise space-y-3.5">
+      {/* Telemetría superior de la Pirámide */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 rounded-xl border border-[#FFB703]/30 bg-[#0C1320]/90 px-3 py-1.5 text-xs font-extrabold text-[#FFD166]">
+            <Flame className="h-3.5 w-3.5 text-[#FFB703]" />
+            Pirámide{" "}
+            <span className="font-mono tabular-nums text-white">
+              {reveladas}/{tablero.cartas.length}
+            </span>
+          </span>
+          <span className="hidden items-center gap-1 rounded-xl border border-[#283956] bg-[#0C1320]/80 px-2.5 py-1.5 text-[11px] font-bold text-slate-300 sm:inline-flex">
+            <ArrowUp className="h-3 w-3 text-[#FFB703]" />
+            Fila 5 (1t) → Fila 1 (5t)
+          </span>
+        </div>
+
+        <span className="inline-flex items-center gap-1.5 rounded-xl border border-[#283956] bg-[#0C1320]/90 px-3 py-1.5 text-xs font-bold text-slate-200">
+          <Layers className="h-3.5 w-3.5 text-[#FFB703]" />
+          Mazo: <strong className="font-mono text-[#FFD166] tabular-nums">{cartasRestantesMazo}</strong>
+        </span>
+      </div>
+
+      {/* Barra de progreso de destapado */}
+      <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#141E32]">
+        <div
+          className="h-full rounded-full bg-gradient-to-r from-[#06D6A0] via-[#FFB703] to-[#EF233C] transition-transform duration-500 origin-left"
+          style={{ transform: `scaleX(${Math.max(0.03, porcentajeProgreso / 100)})` }}
+        />
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.2fr_0.8fr] lg:items-start">
+        {/* Tablero triangular de 5 filas / 15 cartas */}
+        <section
+          aria-label="Tablero de la Pirámide de 5 filas"
+          className="tavern-panel rounded-3xl border border-[#FFB703]/25 px-2.5 py-3.5 sm:p-5"
+        >
+          <div className="mb-2.5 flex items-center justify-between px-1 text-[10px] font-extrabold uppercase tracking-[0.16em] text-slate-400">
+            <span>Cima · 5 tragos</span>
+            <span>Orden: F5 ↑ F1</span>
+          </div>
+
+          <div className="flex flex-col items-stretch gap-1.5 sm:gap-2">
+            {porFila.map(({ fila, tragos, cartas }) => {
+              const activa = cartaActual?.fila === fila;
+              const filaCompletada = cartas.every((c) => c.revelada) && !activa;
+              const esCima = fila === 1;
+
+              return (
+                <div
+                  key={fila}
+                  className={[
+                    "relative flex items-center justify-center rounded-2xl border px-1.5 py-1.5 transition-colors sm:px-3 sm:py-2",
+                    activa
+                      ? "border-[#FFB703]/75 bg-gradient-to-r from-[#FFB703]/16 via-[#FFB703]/10 to-[#FFB703]/16 shadow-[inset_0_1px_0_rgba(255,215,128,0.22)]"
+                      : esCima
+                        ? "border-[#EF233C]/35 bg-[#EF233C]/[0.06]"
+                        : filaCompletada
+                          ? "border-[#23324D]/60 bg-[#0A1120]/45"
+                          : "border-[#1D2B44]/75 bg-[#0A1120]/65",
+                  ].join(" ")}
+                >
+                  {/* Etiqueta de fila y multiplicador de tragos */}
+                  <div
+                    className={[
+                      "mr-1.5 flex shrink-0 flex-col items-center justify-center rounded-xl border px-1.5 py-1 text-center sm:mr-3 sm:min-w-[56px] sm:px-2",
+                      activa
+                        ? "border-[#FFD166] bg-[#FFB703] text-[#070B13] shadow"
+                        : esCima
+                          ? "border-[#EF233C]/55 bg-[#EF233C]/20 text-rose-200"
+                          : "border-[#283956] bg-[#0D1626] text-slate-300",
+                    ].join(" ")}
+                  >
+                    <span className="text-[9px] font-black uppercase leading-none opacity-80">
+                      F{fila}
+                    </span>
+                    <span className="mt-0.5 font-mono text-[11px] font-black leading-none tabular-nums">
+                      ×{tragos}
+                    </span>
+                  </div>
+
+                  {/* Cartas de la fila */}
+                  <div className="flex flex-1 items-center justify-center gap-1 sm:gap-2">
+                    {cartas.map((c) => {
+                      const esActual =
+                        cartaActual?.fila === c.fila && cartaActual?.posicion === c.posicion;
+                      const coincideConMiMano = Boolean(
+                        c.revelada && c.carta && numerosEnMiMano.has(c.carta.numero),
+                      );
+                      const esCoincidenciaActiva = esActual && coincideConMiMano;
+
+                      return (
+                        <div key={`${c.fila}-${c.posicion}`} className="relative">
+                          <SpanishCard
+                            carta={c.carta}
+                            isFaceUp={c.revelada}
+                            size="xs"
+                            activeFocus={esActual && !esCoincidenciaActiva}
+                            highlighted={esCoincidenciaActiva}
+                          />
+
+                          {/* Marca visual de coincidencia con miManoPrivada */}
+                          {coincideConMiMano && (
+                            <span
+                              title="Coincide con una carta de tu mano privada"
+                              className={[
+                                "pointer-events-none absolute -right-1 -top-1.5 z-20 flex items-center justify-center rounded-full border font-black shadow",
+                                esActual
+                                  ? "border-[#070B13] bg-[#06D6A0] px-1.5 py-0.5 text-[8px] uppercase tracking-wider text-[#070B13]"
+                                  : "h-3.5 w-3.5 border-[#070B13] bg-[#06D6A0]/85 text-[8px] text-[#070B13]",
+                              ].join(" ")}
+                            >
+                              {esActual ? "Tuya" : "•"}
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="mt-2.5 flex items-center justify-between px-1 text-[10px] font-bold text-slate-400">
+            <span>Base · Fila 5 (1 trago)</span>
+            <span className="inline-flex items-center gap-1 text-[#06D6A0]">
+              <span className="h-2 w-2 rounded-full bg-[#06D6A0]" />
+              Coincidencia con tu mano
+            </span>
+          </div>
+        </section>
+
+        {/* Panel derecho / inferior: Carta activa, tragos pendientes y botón de destape */}
+        {renderSpotlightYControles()}
+      </div>
+
+      {/* Bottom Sheet / Modal de reparto de tragos */}
       {abiertoReparto && misTragosPendientes > 0 && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-sm rounded-3xl border border-[#FFB703]/70 bg-[#151D2A] p-5 shadow-2xl">
-            <h3 className="text-lg font-black text-[#FFD166]">
-              Reparte {misTragosPendientes} {misTragosPendientes === 1 ? "trago" : "tragos"}
-            </h3>
-            <p className="mt-1 text-xs font-semibold text-slate-300">
-              {restantes === 0
-                ? "Todos los tragos están asignados."
-                : `Faltan ${restantes} por repartir.`}
-            </p>
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="titulo-reparto-tragos"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+        >
+          <div className="tavern-panel animate-subtle-rise w-full max-w-md rounded-t-3xl border border-[#FFB703]/60 px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-5 shadow-2xl sm:rounded-3xl">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3
+                  id="titulo-reparto-tragos"
+                  className="font-display text-lg font-black text-[#FFD166]"
+                >
+                  Reparte {misTragosPendientes}{" "}
+                  {misTragosPendientes === 1 ? "trago" : "tragos"}
+                </h3>
+                <p className="mt-0.5 text-xs font-semibold text-slate-300">
+                  {restantes === 0
+                    ? "¡Listo! Todos los tragos están asignados."
+                    : `Te faltan ${restantes} ${restantes === 1 ? "trago" : "tragos"} por asignar.`}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAbiertoReparto(false)}
+                aria-label="Cerrar reparto"
+                className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#283956] bg-[#0C1320] text-slate-300 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
 
-            <div className="my-4 space-y-2.5">
+            <div className="my-4 max-h-[46dvh] space-y-2 overflow-y-auto pr-0.5">
               {destinos.map((dest) => {
                 const actual = asignaciones[dest.id] ?? 0;
                 return (
                   <div
                     key={dest.id}
-                    className="flex items-center justify-between rounded-xl border border-[#2C3B57] bg-[#0D131F] px-3 py-2"
+                    className="flex items-center justify-between gap-2 rounded-2xl border border-[#283956] bg-[#070B13]/90 px-3.5 py-2.5"
                   >
-                    <span className="truncate text-sm font-bold text-white">{dest.nombre}</span>
-                    <div className="flex items-center gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-bold text-white">{dest.nombre}</p>
+                      <p className="text-[10px] font-semibold text-slate-400">
+                        Lleva {dest.tragosTotales}t · {dest.cantidadCartasMano}c
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5">
                       <button
                         type="button"
                         disabled={actual <= 0}
-                        onClick={() =>
-                          setAsignaciones((prev) => ({ ...prev, [dest.id]: Math.max(0, actual - 1) }))
-                        }
-                        className="h-8 w-8 rounded-lg bg-[#151D2A] text-base font-black text-white disabled:opacity-40"
+                        onClick={() => {
+                          vibrarSeguro(HAPTIC.tap);
+                          setAsignaciones((prev) => ({
+                            ...prev,
+                            [dest.id]: Math.max(0, actual - 1),
+                          }));
+                        }}
+                        aria-label={`Quitar un trago a ${dest.nombre}`}
+                        className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#283956] bg-[#131E32] text-lg font-black text-white active:scale-95 disabled:opacity-35"
                       >
                         −
                       </button>
-                      <span className="w-5 text-center text-sm font-black text-[#FFD166]">
+                      <span className="w-6 text-center font-mono text-base font-black text-[#FFD166] tabular-nums">
                         {actual}
                       </span>
                       <button
                         type="button"
                         disabled={restantes <= 0}
-                        onClick={() =>
-                          setAsignaciones((prev) => ({ ...prev, [dest.id]: actual + 1 }))
-                        }
-                        className="h-8 w-8 rounded-lg bg-[#FFB703] text-base font-black text-[#0D131F] disabled:opacity-40"
+                        onClick={() => {
+                          vibrarSeguro(HAPTIC.tap);
+                          setAsignaciones((prev) => ({
+                            ...prev,
+                            [dest.id]: actual + 1,
+                          }));
+                        }}
+                        aria-label={`Sumar un trago a ${dest.nombre}`}
+                        className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-b from-[#FFD166] to-[#F59E0B] text-lg font-black text-[#070B13] active:scale-95 disabled:bg-none disabled:bg-[#1E2B42] disabled:text-slate-500"
                       >
                         +
                       </button>
+                      {restantes > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            vibrarSeguro(HAPTIC.select);
+                            setAsignaciones((prev) => ({
+                              ...prev,
+                              [dest.id]: actual + restantes,
+                            }));
+                          }}
+                          className="ml-0.5 rounded-lg border border-[#EF233C]/50 bg-[#EF233C]/15 px-2 py-1.5 text-[10px] font-black text-rose-200 active:scale-95"
+                        >
+                          +{restantes}
+                        </button>
+                      )}
                     </div>
                   </div>
                 );
               })}
             </div>
 
-            <div className="flex gap-2">
+            <div className="flex gap-2.5">
               <button
                 type="button"
                 onClick={() => setAbiertoReparto(false)}
-                className="flex-1 rounded-xl border border-[#2C3B57] py-2.5 text-xs font-bold text-slate-300"
+                className="min-h-[48px] flex-1 rounded-2xl border border-[#283956] bg-[#0C1320] text-xs font-extrabold text-slate-300"
               >
                 Luego
               </button>
@@ -240,15 +496,16 @@ export const PiramideBoard: React.FC<PiramideBoardProps> = ({
                 type="button"
                 disabled={restantes !== 0}
                 onClick={() => {
+                  vibrarSeguro(HAPTIC.success);
                   const filtradas = Object.fromEntries(
                     Object.entries(asignaciones).filter(([, n]) => n > 0),
                   );
                   onRepartirTragos(filtradas);
                   setAbiertoReparto(false);
                 }}
-                className="flex-1 rounded-xl bg-[#FFB703] py-2.5 text-xs font-black text-[#0D131F] disabled:bg-[#2C3B57] disabled:text-slate-400"
+                className="min-h-[48px] flex-[1.5] rounded-2xl bg-gradient-to-b from-[#FFD166] via-[#FFB703] to-[#E59A00] text-xs font-black uppercase tracking-wider text-[#070B13] shadow-lg active:scale-[0.98] disabled:bg-none disabled:bg-[#1E2B42] disabled:text-slate-500"
               >
-                Confirmar
+                Confirmar reparto
               </button>
             </div>
           </div>

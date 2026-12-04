@@ -1,6 +1,7 @@
-import React from "react";
-import { Swords } from "lucide-react";
+import React, { useEffect, useRef } from "react";
+import { AlertTriangle, CheckCircle2, Flame, RefreshCw, ShieldCheck, Swords } from "lucide-react";
 import type { DesempateRemotoDto, JugadorRemotoDto, PermisosClienteDto } from "../types/protocol";
+import { HAPTIC, vibrarSeguro } from "../utils/haptics";
 import { PulsingDrinkBadge } from "./PulsingDrinkBadge";
 import { SpanishCard } from "./SpanishCard";
 
@@ -21,44 +22,115 @@ export const ArenaDesempate: React.FC<ArenaDesempateProps> = ({
   onSacarCarta,
   onConfirmarFin,
 }) => {
+  const prevRondaRef = useRef<number>(desempate.ronda);
+
+  // Vibración distintiva cuando un empate exacto incrementa la ronda y repite el duelo
+  useEffect(() => {
+    if (desempate.ronda > prevRondaRef.current) {
+      vibrarSeguro(HAPTIC.tie);
+    }
+    prevRondaRef.current = desempate.ronda;
+  }, [desempate.ronda]);
+
   const nombresPorId = Object.fromEntries(jugadores.map((j) => [j.id, j.nombre]));
   const esDos = desempate.contendientesIds.length === 2;
+  const totalContendientes = desempate.contendientesIds.length;
+  const cartasListas = desempate.contendientesIds.filter(
+    (id) => desempate.cartasExtraidas[id]?.haSacado,
+  ).length;
+  const esEmpateExactoRepetido =
+    !desempate.resuelto && (desempate.ronda > 1 || Boolean(desempate.mensajeResultado));
 
   return (
-    <section className="rounded-3xl border border-[#FFB703]/70 bg-[#151D2A]/95 p-4 shadow-2xl">
-      <div className="mb-3 flex flex-col items-center text-center">
-        <div className="flex items-center gap-2">
-          <Swords className="h-5 w-5 text-[#FFB703]" />
-          <h2 className="text-lg font-black tracking-wider text-[#FFD166]">DUELO DE DESEMPATE</h2>
-          {desempate.ronda > 1 && (
-            <span className="rounded-full bg-[#FFB703] px-2.5 py-0.5 text-[11px] font-black text-[#0D131F]">
-              Ronda {desempate.ronda}
+    <section
+      aria-label="Arena de Desempate"
+      className="tavern-panel animate-subtle-rise relative overflow-hidden rounded-3xl border border-[#FFB703]/45 p-4 sm:p-6"
+    >
+      {/* Resplandor superior sutil de la arena */}
+      <div
+        aria-hidden="true"
+        className={[
+          "pointer-events-none absolute -top-24 left-1/2 h-48 w-80 -translate-x-1/2 rounded-full blur-3xl",
+          desempate.resuelto
+            ? "bg-[#EF233C]/22"
+            : esEmpateExactoRepetido
+              ? "bg-[#FFB703]/25"
+              : "bg-[#FFB703]/14",
+        ].join(" ")}
+      />
+
+      {/* Cabecera de la Arena */}
+      <div className="relative z-10 mb-4 flex flex-col items-center text-center">
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#FFB703]/45 bg-[#070B13]/85 px-3 py-1 text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#FFD166]">
+            <Swords className="h-3.5 w-3.5 text-[#FFB703]" />
+            Arena de Desempate
+          </span>
+
+          <span
+            className={[
+              "inline-flex items-center gap-1 rounded-full px-3 py-1 font-mono text-[11px] font-black uppercase tracking-wider",
+              desempate.ronda > 1
+                ? "border border-[#EF233C]/70 bg-gradient-to-r from-[#EF233C] to-[#F59E0B] text-white shadow"
+                : "border border-[#283956] bg-[#0B1220] text-slate-200",
+            ].join(" ")}
+          >
+            {desempate.ronda > 1 && <RefreshCw className="h-3 w-3" />}
+            Ronda {desempate.ronda}
+          </span>
+        </div>
+
+        <h2 className="mt-2 font-display text-xl font-black tracking-wide text-[#FFF1C2] sm:text-2xl">
+          {desempate.resuelto
+            ? "¡Veredicto del duelo!"
+            : esEmpateExactoRepetido
+              ? "¡Empate exacto! Nuevo duelo"
+              : "Duelo cara a cara"}
+        </h2>
+        <p className="mt-0.5 text-xs text-slate-300">
+          La carta más alta{" "}
+          <strong className="text-[#FB7185]">pierde, bebe 1 trago y va al Barco</strong>.
+          {!desempate.resuelto && (
+            <span className="ml-1.5 font-mono text-[11px] font-bold text-[#FFD166]">
+              ({cartasListas}/{totalContendientes} listas)
             </span>
           )}
-        </div>
-        <p className="mt-0.5 text-xs font-medium text-slate-300">
-          La carta más alta pierde (bebe)
         </p>
       </div>
 
-      {!desempate.resuelto && desempate.mensajeResultado && (
-        <div className="mb-3 rounded-xl border border-[#FFB703]/70 bg-[#0D131F]/90 px-3 py-2 text-center text-xs font-bold text-[#FFD166]">
-          {desempate.mensajeResultado}
+      {/* Tratamiento destacado de empate exacto al repetirse el duelo */}
+      {esEmpateExactoRepetido && (
+        <div
+          key={`empate-ronda-${desempate.ronda}`}
+          className="animate-tie-shake relative z-10 mb-4 rounded-2xl border border-[#FFB703]/80 bg-gradient-to-r from-[#EF233C]/22 via-[#FFB703]/20 to-[#EF233C]/22 px-4 py-3 text-center shadow-lg"
+        >
+          <div className="flex items-center justify-center gap-2 text-[11px] font-black uppercase tracking-[0.16em] text-[#FFD166]">
+            <AlertTriangle className="h-4 w-4 text-[#FFB703]" />
+            Empate exacto · Ronda {desempate.ronda}
+            <RefreshCw className="h-3.5 w-3.5 text-[#FFB703]" />
+          </div>
+          <p className="mt-1 text-xs font-bold text-white">
+            {desempate.mensajeResultado ??
+              `Las cartas más altas empataron. Se repite el duelo en la Ronda ${desempate.ronda}.`}
+          </p>
         </div>
       )}
 
+      {/* Escenario cara a cara (2 contendientes) o grilla balanceada (3+) */}
       <div
-        className={
+        className={[
+          "relative z-10",
           esDos
-            ? "grid grid-cols-[1fr_auto_1fr] items-start gap-2"
-            : "no-scrollbar flex gap-3 overflow-x-auto pb-2"
-        }
+            ? "grid grid-cols-[1fr_auto_1fr] items-stretch gap-2 sm:gap-4"
+            : "grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3",
+        ].join(" ")}
       >
         {desempate.contendientesIds.map((id, index) => {
           const info = desempate.cartasExtraidas[id];
           const haSacado = Boolean(info?.haSacado);
           const revelada = desempate.resuelto && Boolean(info?.carta);
           const esPerdedor = desempate.resuelto && desempate.perdedorId === id;
+          const esSalvado = desempate.resuelto && !esPerdedor;
           const esYo = id === miJugadorId;
 
           const textoEstado = desempate.resuelto
@@ -66,54 +138,83 @@ export const ArenaDesempate: React.FC<ArenaDesempateProps> = ({
               ? "¡Pierde y bebe!"
               : "A salvo"
             : haSacado
-              ? "¡Carta lista!"
-              : "Esperando carta...";
-
-          const colorEstado = desempate.resuelto
-            ? esPerdedor
-              ? "text-[#EF233C]"
-              : "text-[#06D6A0]"
-            : haSacado
-              ? "text-[#FFD166]"
-              : "text-slate-400";
+              ? "Carta lista"
+              : "Por sacar…";
 
           return (
-            <React.Fragment key={id}>
+            <React.Fragment key={`${desempate.ronda}-${id}`}>
               {esDos && index === 1 && (
-                <div className="mt-16 flex h-9 w-9 items-center justify-center rounded-full border border-[#FFB703] bg-[#0D131F] text-xs font-black text-[#FFD166] shadow">
-                  VS
+                <div className="flex flex-col items-center justify-center">
+                  <div
+                    className={[
+                      "flex h-11 w-11 items-center justify-center rounded-full border-2 font-display text-xs font-black tracking-wider shadow-xl sm:h-12 sm:w-12 sm:text-sm",
+                      desempate.resuelto
+                        ? "border-[#EF233C] bg-[#240B14] text-[#FB7185]"
+                        : esEmpateExactoRepetido
+                          ? "border-[#FFB703] bg-[#241A08] text-[#FFD166]"
+                          : "border-[#FFB703]/80 bg-[#0B1220] text-[#FFD166]",
+                    ].join(" ")}
+                  >
+                    VS
+                  </div>
                 </div>
               )}
 
               <div
                 className={[
-                  "flex min-w-[120px] flex-col items-center rounded-2xl border bg-[#0D131F]/80 px-2 py-3",
+                  "flex flex-col items-center justify-between rounded-2xl border px-2.5 py-3.5 transition-colors sm:px-4 sm:py-4",
                   esPerdedor
-                    ? "border-[#EF233C]"
-                    : esYo && permisos.debeSacarDesempate
-                      ? "border-[#FFB703]"
-                      : "border-[#2C3B57]",
+                    ? "border-[#EF233C] bg-gradient-to-b from-[#EF233C]/22 via-[#1A0D16]/90 to-[#0B111E] shadow-[0_0_30px_-8px_rgba(239,35,60,0.55)]"
+                    : esSalvado
+                      ? "border-[#06D6A0]/50 bg-gradient-to-b from-[#06D6A0]/12 to-[#0B1220]/90"
+                      : esYo && permisos.debeSacarDesempate
+                        ? "border-[#FFB703]/80 bg-gradient-to-b from-[#FFB703]/14 to-[#0B1220]/90"
+                        : haSacado
+                          ? "border-[#FFB703]/40 bg-[#0D1626]/90"
+                          : "border-[#253552] bg-[#09101D]/85",
                 ].join(" ")}
               >
-                <span className="max-w-full truncate text-sm font-extrabold text-white">
-                  {nombresPorId[id] ?? id}
-                  {esYo ? " (Tú)" : ""}
-                </span>
-                <span className={`mb-3 mt-0.5 text-[11px] font-bold ${colorEstado}`}>
-                  {textoEstado}
-                </span>
+                <div className="mb-3 flex w-full flex-col items-center text-center">
+                  <span className="max-w-full truncate text-sm font-black text-white sm:text-base">
+                    {nombresPorId[id] ?? id}
+                    {esYo && <span className="ml-1 text-xs font-bold text-[#FFD166]">(Tú)</span>}
+                  </span>
 
-                <div className={`relative ${esPerdedor ? "mb-4" : ""}`}>
+                  <span
+                    className={[
+                      "mt-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold",
+                      esPerdedor
+                        ? "bg-[#EF233C]/25 text-[#FDA4AF]"
+                        : esSalvado
+                          ? "bg-[#06D6A0]/20 text-[#6FFFE0]"
+                          : haSacado
+                            ? "bg-[#FFB703]/20 text-[#FFD166]"
+                            : "bg-[#172338] text-slate-400",
+                    ].join(" ")}
+                  >
+                    {esPerdedor && <Flame className="h-3 w-3 text-[#EF233C]" />}
+                    {esSalvado && <ShieldCheck className="h-3 w-3 text-[#06D6A0]" />}
+                    {!desempate.resuelto && haSacado && (
+                      <CheckCircle2 className="h-3 w-3 text-[#FFB703]" />
+                    )}
+                    {textoEstado}
+                  </span>
+                </div>
+
+                {/* Carta con volteo 3D sincronizado controlado por el servidor */}
+                <div className={`relative ${esPerdedor ? "mb-5" : "mb-1"}`}>
                   <SpanishCard
                     carta={info?.carta ?? null}
                     isFaceUp={revelada}
-                    size="md"
-                    highlighted={haSacado && !desempate.resuelto}
+                    size={esDos ? "md" : "sm"}
+                    activeFocus={haSacado && !desempate.resuelto}
+                    highlighted={esSalvado}
                     loserHighlight={esPerdedor}
                   />
+
                   {esPerdedor && (
-                    <div className="absolute -bottom-3.5 left-1/2 -translate-x-1/2">
-                      <PulsingDrinkBadge drinkCount={1} />
+                    <div className="absolute -bottom-4 left-1/2 z-20 -translate-x-1/2">
+                      <PulsingDrinkBadge drinkCount={1} label="al Barco" />
                     </div>
                   )}
                 </div>
@@ -123,34 +224,53 @@ export const ArenaDesempate: React.FC<ArenaDesempateProps> = ({
         })}
       </div>
 
-      <div className="mt-4 space-y-2.5">
+      {/* Mensaje de resolución y acción inferior ergonómica */}
+      <div className="relative z-10 mt-5 space-y-3">
         {desempate.resuelto ? (
           <>
             {desempate.mensajeResultado && (
-              <div className="rounded-xl border border-[#EF233C] bg-[#0D131F]/90 px-3 py-2 text-center text-xs font-bold text-white">
+              <div className="rounded-2xl border border-[#EF233C]/70 bg-[#1B0C14]/90 px-4 py-3 text-center text-xs font-extrabold text-rose-100 shadow sm:text-sm">
                 {desempate.mensajeResultado}
               </div>
             )}
             <button
               type="button"
               disabled={!permisos.puedoAccionar}
-              onClick={onConfirmarFin}
-              className="w-full rounded-2xl bg-[#FFB703] py-3 text-sm font-black uppercase tracking-wider text-[#0D131F] shadow-lg transition active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-[#2C3B57] disabled:text-slate-400"
+              onClick={() => {
+                vibrarSeguro(HAPTIC.tap);
+                onConfirmarFin();
+              }}
+              className="flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#FFD166] via-[#FFB703] to-[#E59A00] px-5 py-3.5 text-sm font-black uppercase tracking-[0.14em] text-[#070B13] shadow-[0_12px_28px_-6px_rgba(255,183,3,0.55)] transition-transform active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-none disabled:bg-[#1B263B] disabled:text-slate-400 disabled:shadow-none"
             >
-              {permisos.puedoAccionar ? "Continuar hacia El Barco" : "Esperando confirmación…"}
+              {permisos.puedoAccionar
+                ? "Continuar hacia El Barco"
+                : "Esperando confirmación del capitán o perdedor…"}
             </button>
           </>
         ) : (
-          <button
-            type="button"
-            disabled={!permisos.debeSacarDesempate}
-            onClick={() => onSacarCarta(miJugadorId)}
-            className="w-full rounded-2xl bg-[#FFB703] py-3.5 text-sm font-black uppercase tracking-wider text-[#0D131F] shadow-lg transition active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-[#2C3B57] disabled:text-slate-400"
-          >
-            {permisos.debeSacarDesempate
-              ? "SACAR CARTA"
-              : "Esperando a los demás contrincantes…"}
-          </button>
+          <div className="space-y-2">
+            {!permisos.debeSacarDesempate && (
+              <p className="text-center text-[11px] font-semibold text-slate-400">
+                Volteo 3D sincronizado en cuanto todos saquen su carta.
+              </p>
+            )}
+            <button
+              type="button"
+              disabled={!permisos.debeSacarDesempate}
+              onClick={() => {
+                vibrarSeguro(HAPTIC.cardFlip);
+                onSacarCarta(miJugadorId);
+              }}
+              className="flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#FFD166] via-[#FFB703] to-[#E59A00] px-5 py-3.5 text-sm font-black uppercase tracking-[0.14em] text-[#070B13] shadow-[0_12px_28px_-6px_rgba(255,183,3,0.55)] transition-transform active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-none disabled:bg-[#1B263B] disabled:text-slate-400 disabled:shadow-none"
+            >
+              <Swords className="h-4 w-4" />
+              {permisos.debeSacarDesempate
+                ? desempate.ronda > 1
+                  ? `Sacar carta · Ronda ${desempate.ronda}`
+                  : "Sacar mi carta"
+                : "Esperando a los demás contrincantes…"}
+            </button>
+          </div>
         )}
       </div>
     </section>
