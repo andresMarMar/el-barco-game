@@ -11,6 +11,7 @@ import {
   Repeat2,
   ShieldAlert,
   Sparkles,
+  Tv,
 } from "lucide-react";
 import {
   nombreLegibleCarta,
@@ -33,6 +34,7 @@ interface BarcoTrialBoardProps {
   jugadores: JugadorRemotoDto[];
   cartasRestantesMazo: number;
   puedoAccionar: boolean;
+  esEspectadorTv?: boolean;
   viewMode?: ViewMode;
   onResponder: (paso: number, eleccionBooleana?: boolean, eleccionPalo?: Palo) => void;
 }
@@ -50,6 +52,7 @@ export const BarcoTrialBoard: React.FC<BarcoTrialBoardProps> = ({
   jugadores,
   cartasRestantesMazo,
   puedoAccionar,
+  esEspectadorTv = false,
   viewMode = "standard",
   onResponder,
 }) => {
@@ -67,8 +70,9 @@ export const BarcoTrialBoard: React.FC<BarcoTrialBoardProps> = ({
     prevTotalReveladasRef.current = totalActual;
   }, [tablero.cartasBarcoReveladas.length, tablero.ultimoResultadoBarco]);
 
-  const esTv = viewMode === "tv";
-  const esController = viewMode === "controller";
+  const esTv = esEspectadorTv || viewMode === "tv";
+  const esController = !esEspectadorTv && viewMode === "controller";
+  const puedeResponderJugador = puedoAccionar && !esEspectadorTv && !esTv;
 
   const pasoActual =
     fase === "BARCO_PASO_1_PAR_IMPAR"
@@ -89,7 +93,7 @@ export const BarcoTrialBoard: React.FC<BarcoTrialBoardProps> = ({
   const maxRango = valoresRacha.length > 0 ? Math.max(...valoresRacha) : 12;
 
   const manejarEleccion = (paso: number, eleccionBooleana?: boolean, eleccionPalo?: Palo) => {
-    if (!puedoAccionar) return;
+    if (!puedeResponderJugador) return;
     vibrarSeguro(HAPTIC.tap);
     onResponder(paso, eleccionBooleana, eleccionPalo);
   };
@@ -280,14 +284,78 @@ export const BarcoTrialBoard: React.FC<BarcoTrialBoardProps> = ({
         </div>
       )}
 
-      {/* Panel de decisión en zona ergonómica inferior */}
-      <section className="tavern-panel rounded-3xl border border-[#FFB703]/35 p-4 sm:p-5">
-        {!puedoAccionar && (
-          <div className="mb-3 flex items-center justify-center gap-1.5 rounded-xl border border-[#283956] bg-[#070B13]/85 px-3 py-2 text-xs font-bold text-[#FFD166]">
-            <Eye className="h-3.5 w-3.5 text-[#FFB703]" />
-            Observando el turno de {jugadorEnBarco?.nombre ?? "otro jugador"}…
+      {/* Panel de decisión: solo lectura para Smart TV (sin controles de apuesta) */}
+      {esTv ? (
+        <section className="tavern-panel rounded-3xl border border-[#FFB703]/40 p-5 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#FFB703]/45 bg-[#FFB703]/14 px-3 py-1 text-[11px] font-black uppercase tracking-[0.14em] text-[#FFD166]">
+              <Tv className="h-3.5 w-3.5 text-[#FFB703]" />
+              Tablero Smart TV · Solo lectura
+            </span>
+            <span className="text-xs font-extrabold text-slate-300">
+              Prueba {pasoActual} de 4 · {PRUEBAS[pasoActual - 1]?.titulo}
+            </span>
           </div>
-        )}
+
+          <h3 className="mt-3 font-display text-2xl font-black text-white sm:text-3xl">
+            {pasoActual === 1 && "¿PAR o IMPAR?"}
+            {pasoActual === 2 &&
+              `¿ARRIBA o ABAJO del ${
+                cartaPaso1
+                  ? `${nombreValorCarta(cartaPaso1.numero)} (${cartaPaso1.numero})`
+                  : "?"
+              }?`}
+            {pasoActual === 3 && `¿DENTRO o FUERA entre ${minRango} y ${maxRango}?`}
+            {pasoActual === 4 && "¡Adivina el PALO para sobrevivir al Barco!"}
+          </h3>
+
+          {pasoActual === 3 && (
+            <div className="mt-3 rounded-2xl border border-[#23324D] bg-[#070B13]/85 p-3">
+              <div className="grid grid-cols-10 gap-1.5">
+                {RANGOS_BARAJA_40.map((valor) => {
+                  const esExtremo = valor === minRango || valor === maxRango;
+                  const esDentro = valor > minRango && valor < maxRango;
+                  return (
+                    <span
+                      key={valor}
+                      className={[
+                        "flex h-9 items-center justify-center rounded-lg font-mono text-sm font-black tabular-nums",
+                        esExtremo
+                          ? "border border-[#FFB703] bg-[#FFB703]/25 text-[#FFD166]"
+                          : esDentro
+                            ? "border border-[#06D6A0]/55 bg-[#06D6A0]/18 text-[#6FFFE0]"
+                            : "border border-[#23324D] bg-[#111A2B] text-slate-400",
+                      ].join(" ")}
+                    >
+                      {valor}
+                    </span>
+                  );
+                })}
+              </div>
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
+                <span className="text-[#6FFFE0]">■ Dentro ({minRango} &lt; x &lt; {maxRango})</span>
+                <span className="text-[#FFD166]">■ Extremo = Repetida (bebe 1 sin reinicio)</span>
+                <span className="text-slate-400">■ Fuera</span>
+              </div>
+            </div>
+          )}
+
+          <p className="mt-3 flex items-center gap-2 rounded-2xl border border-[#283956] bg-[#070B13]/80 px-4 py-3 text-sm font-bold text-[#FFD166]">
+            <Eye className="h-4 w-4 shrink-0 text-[#FFB703]" />
+            <span>
+              Turno de <strong className="text-white">{jugadorEnBarco?.nombre ?? "el jugador en El Barco"}</strong>{" "}
+              — respondiendo desde su móvil…
+            </span>
+          </p>
+        </section>
+      ) : (
+        <section className="tavern-panel rounded-3xl border border-[#FFB703]/35 p-4 sm:p-5">
+          {!puedeResponderJugador && (
+            <div className="mb-3 flex items-center justify-center gap-1.5 rounded-xl border border-[#283956] bg-[#070B13]/85 px-3 py-2 text-xs font-bold text-[#FFD166]">
+              <Eye className="h-3.5 w-3.5 text-[#FFB703]" />
+              Observando el turno de {jugadorEnBarco?.nombre ?? "otro jugador"}…
+            </div>
+          )}
 
         {pasoActual === 1 && (
           <div className="space-y-3">
@@ -305,7 +373,7 @@ export const BarcoTrialBoard: React.FC<BarcoTrialBoardProps> = ({
             <div className="grid grid-cols-2 gap-3">
               <button
                 type="button"
-                disabled={!puedoAccionar}
+                disabled={!puedeResponderJugador}
                 onClick={() => manejarEleccion(1, true)}
                 className={[
                   "flex flex-col items-center justify-center rounded-2xl bg-gradient-to-b from-[#FFD166] via-[#FFB703] to-[#E59A00] px-3 py-3 text-[#070B13] shadow-lg transition-transform active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-none disabled:bg-[#1B263B] disabled:text-slate-500 disabled:shadow-none",
@@ -317,7 +385,7 @@ export const BarcoTrialBoard: React.FC<BarcoTrialBoardProps> = ({
               </button>
               <button
                 type="button"
-                disabled={!puedoAccionar}
+                disabled={!puedeResponderJugador}
                 onClick={() => manejarEleccion(1, false)}
                 className={[
                   "flex flex-col items-center justify-center rounded-2xl bg-gradient-to-b from-[#F43F5E] via-[#EF233C] to-[#C81E32] px-3 py-3 text-white shadow-lg transition-transform active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-none disabled:bg-[#1B263B] disabled:text-slate-500 disabled:shadow-none",
@@ -353,7 +421,7 @@ export const BarcoTrialBoard: React.FC<BarcoTrialBoardProps> = ({
             <div className="grid grid-cols-2 gap-3">
               <button
                 type="button"
-                disabled={!puedoAccionar}
+                disabled={!puedeResponderJugador}
                 onClick={() => manejarEleccion(2, true)}
                 className={[
                   "flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#FFD166] via-[#FFB703] to-[#E59A00] px-4 py-3.5 text-sm font-black uppercase tracking-wider text-[#070B13] shadow-lg transition-transform active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-none disabled:bg-[#1B263B] disabled:text-slate-500 disabled:shadow-none",
@@ -365,7 +433,7 @@ export const BarcoTrialBoard: React.FC<BarcoTrialBoardProps> = ({
               </button>
               <button
                 type="button"
-                disabled={!puedoAccionar}
+                disabled={!puedeResponderJugador}
                 onClick={() => manejarEleccion(2, false)}
                 className={[
                   "flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#F43F5E] via-[#EF233C] to-[#C81E32] px-4 py-3.5 text-sm font-black uppercase tracking-wider text-white shadow-lg transition-transform active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-none disabled:bg-[#1B263B] disabled:text-slate-500 disabled:shadow-none",
@@ -431,7 +499,7 @@ export const BarcoTrialBoard: React.FC<BarcoTrialBoardProps> = ({
             <div className="grid grid-cols-2 gap-3">
               <button
                 type="button"
-                disabled={!puedoAccionar}
+                disabled={!puedeResponderJugador}
                 onClick={() => manejarEleccion(3, true)}
                 className={[
                   "flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#34D399] via-[#06D6A0] to-[#059669] px-4 py-3.5 text-sm font-black uppercase tracking-wider text-[#070B13] shadow-lg transition-transform active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-none disabled:bg-[#1B263B] disabled:text-slate-500 disabled:shadow-none",
@@ -443,7 +511,7 @@ export const BarcoTrialBoard: React.FC<BarcoTrialBoardProps> = ({
               </button>
               <button
                 type="button"
-                disabled={!puedoAccionar}
+                disabled={!puedeResponderJugador}
                 onClick={() => manejarEleccion(3, false)}
                 className={[
                   "flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#F43F5E] via-[#EF233C] to-[#C81E32] px-4 py-3.5 text-sm font-black uppercase tracking-wider text-white shadow-lg transition-transform active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-none disabled:bg-[#1B263B] disabled:text-slate-500 disabled:shadow-none",
@@ -471,31 +539,32 @@ export const BarcoTrialBoard: React.FC<BarcoTrialBoardProps> = ({
               {PALOS_ORDEN.map((palo) => {
                 const meta = PALO_META[palo];
                 return (
-                  <button
-                    key={palo}
-                    type="button"
-                    disabled={!puedoAccionar}
-                    onClick={() => manejarEleccion(4, undefined, palo)}
-                    className={[
-                      "flex items-center justify-center gap-2.5 rounded-2xl border bg-[#09101D]/95 px-3 py-3 text-left transition-transform active:scale-[0.97] disabled:cursor-not-allowed disabled:border-[#23324D] disabled:opacity-45",
-                      esController ? "min-h-[70px]" : "min-h-[60px]",
-                      meta.badgeBorder,
-                    ].join(" ")}
-                  >
-                    <SuitGlyph palo={palo} className="h-7 w-7 shrink-0" />
-                    <div>
-                      <p className={`text-sm font-black ${meta.badgeText}`}>{nombrePaloUi(palo)}</p>
-                      <p className="text-[10px] font-semibold text-slate-400">
-                        {meta.descripcionPinta}
-                      </p>
-                    </div>
-                  </button>
-                );
-              })}
+                    <button
+                      key={palo}
+                      type="button"
+                      disabled={!puedeResponderJugador}
+                      onClick={() => manejarEleccion(4, undefined, palo)}
+                      className={[
+                        "flex items-center justify-center gap-2.5 rounded-2xl border bg-[#09101D]/95 px-3 py-3 text-left transition-transform active:scale-[0.97] disabled:cursor-not-allowed disabled:border-[#23324D] disabled:opacity-45",
+                        esController ? "min-h-[70px]" : "min-h-[60px]",
+                        meta.badgeBorder,
+                      ].join(" ")}
+                    >
+                      <SuitGlyph palo={palo} className="h-7 w-7 shrink-0" />
+                      <div>
+                        <p className={`text-sm font-black ${meta.badgeText}`}>{nombrePaloUi(palo)}</p>
+                        <p className="text-[10px] font-semibold text-slate-400">
+                          {meta.descripcionPinta}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-          </div>
-        )}
-      </section>
+          )}
+        </section>
+      )}
     </div>
   );
 };

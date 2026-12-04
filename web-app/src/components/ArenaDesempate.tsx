@@ -1,6 +1,11 @@
 import React, { useEffect, useRef } from "react";
-import { AlertTriangle, CheckCircle2, Flame, RefreshCw, ShieldCheck, Swords } from "lucide-react";
-import type { DesempateRemotoDto, JugadorRemotoDto, PermisosClienteDto } from "../types/protocol";
+import { AlertTriangle, CheckCircle2, Flame, RefreshCw, ShieldCheck, Swords, Tv } from "lucide-react";
+import {
+  esJugadorEspectadorTv,
+  type DesempateRemotoDto,
+  type JugadorRemotoDto,
+  type PermisosClienteDto,
+} from "../types/protocol";
 import { HAPTIC, vibrarSeguro } from "../utils/haptics";
 import type { ViewMode } from "../utils/viewMode";
 import { PulsingDrinkBadge } from "./PulsingDrinkBadge";
@@ -11,6 +16,7 @@ interface ArenaDesempateProps {
   jugadores: JugadorRemotoDto[];
   miJugadorId: string;
   permisos: PermisosClienteDto;
+  esEspectadorTv?: boolean;
   viewMode?: ViewMode;
   onSacarCarta: (jugadorId: string) => void;
   onConfirmarFin: () => void;
@@ -21,6 +27,7 @@ export const ArenaDesempate: React.FC<ArenaDesempateProps> = ({
   jugadores,
   miJugadorId,
   permisos,
+  esEspectadorTv = false,
   viewMode = "standard",
   onSacarCarta,
   onConfirmarFin,
@@ -35,13 +42,17 @@ export const ArenaDesempate: React.FC<ArenaDesempateProps> = ({
     prevRondaRef.current = desempate.ronda;
   }, [desempate.ronda]);
 
-  const esTv = viewMode === "tv";
-  const esController = viewMode === "controller";
+  const esTv = esEspectadorTv || viewMode === "tv";
+  const esController = !esEspectadorTv && viewMode === "controller";
 
+  const jugadoresPorId = Object.fromEntries(jugadores.map((j) => [j.id, j]));
   const nombresPorId = Object.fromEntries(jugadores.map((j) => [j.id, j.nombre]));
-  const esDos = desempate.contendientesIds.length === 2;
-  const totalContendientes = desempate.contendientesIds.length;
-  const cartasListas = desempate.contendientesIds.filter(
+  const contendientesActivos = desempate.contendientesIds.filter(
+    (id) => !esJugadorEspectadorTv(jugadoresPorId[id]),
+  );
+  const esDos = contendientesActivos.length === 2;
+  const totalContendientes = contendientesActivos.length;
+  const cartasListas = contendientesActivos.filter(
     (id) => desempate.cartasExtraidas[id]?.haSacado,
   ).length;
   const esEmpateExactoRepetido =
@@ -141,7 +152,7 @@ export const ArenaDesempate: React.FC<ArenaDesempateProps> = ({
             : `grid grid-cols-2 ${esTv ? "gap-4 sm:grid-cols-3 lg:grid-cols-4" : "gap-2.5 sm:grid-cols-3 sm:gap-3"}`,
         ].join(" ")}
       >
-        {desempate.contendientesIds.map((id, index) => {
+        {contendientesActivos.map((id, index) => {
           const info = desempate.cartasExtraidas[id];
           const haSacado = Boolean(info?.haSacado);
           const revelada = desempate.resuelto && Boolean(info?.carta);
@@ -252,7 +263,7 @@ export const ArenaDesempate: React.FC<ArenaDesempateProps> = ({
         })}
       </div>
 
-      {/* Mensaje de resolución y acción inferior ergonómica */}
+      {/* Mensaje de resolución y acción inferior ergonómica (solo lectura para Smart TV) */}
       <div className="relative z-10 mt-6 space-y-3">
         {desempate.resuelto ? (
           <>
@@ -266,23 +277,35 @@ export const ArenaDesempate: React.FC<ArenaDesempateProps> = ({
                 {desempate.mensajeResultado}
               </div>
             )}
-            <button
-              type="button"
-              disabled={!permisos.puedoAccionar}
-              onClick={() => {
-                vibrarSeguro(HAPTIC.tap);
-                onConfirmarFin();
-              }}
-              className={[
-                "flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#FFD166] via-[#FFB703] to-[#E59A00] px-5 font-black uppercase tracking-[0.14em] text-[#070B13] shadow-[0_12px_28px_-6px_rgba(255,183,3,0.55)] transition-transform active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-none disabled:bg-[#1B263B] disabled:text-slate-400 disabled:shadow-none",
-                esController ? "min-h-[60px] py-4 text-base" : "min-h-[54px] py-3.5 text-sm",
-              ].join(" ")}
-            >
-              {permisos.puedoAccionar
-                ? "Continuar hacia El Barco"
-                : "Esperando confirmación del capitán o perdedor…"}
-            </button>
+            {esEspectadorTv ? (
+              <div className="flex items-center justify-center gap-2 rounded-2xl border border-[#FFB703]/40 bg-[#070B13]/85 px-4 py-3 text-center text-xs font-bold text-[#FFD166] sm:text-sm">
+                <Tv className="h-4 w-4 text-[#FFB703]" />
+                Modo espectador Smart TV · Esperando confirmación desde el móvil para continuar al Barco…
+              </div>
+            ) : (
+              <button
+                type="button"
+                disabled={!permisos.puedoAccionar}
+                onClick={() => {
+                  vibrarSeguro(HAPTIC.tap);
+                  onConfirmarFin();
+                }}
+                className={[
+                  "flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#FFD166] via-[#FFB703] to-[#E59A00] px-5 font-black uppercase tracking-[0.14em] text-[#070B13] shadow-[0_12px_28px_-6px_rgba(255,183,3,0.55)] transition-transform active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-none disabled:bg-[#1B263B] disabled:text-slate-400 disabled:shadow-none",
+                  esController ? "min-h-[60px] py-4 text-base" : "min-h-[54px] py-3.5 text-sm",
+                ].join(" ")}
+              >
+                {permisos.puedoAccionar
+                  ? "Continuar hacia El Barco"
+                  : "Esperando confirmación del capitán o perdedor…"}
+              </button>
+            )}
           </>
+        ) : esEspectadorTv ? (
+          <div className="flex items-center justify-center gap-2 rounded-2xl border border-[#FFB703]/40 bg-[#070B13]/85 px-4 py-3 text-center text-xs font-bold text-[#FFD166] sm:text-sm">
+            <Tv className="h-4 w-4 text-[#FFB703]" />
+            Modo espectador Smart TV · Volteo 3D sincronizado cuando todos los duelistas saquen su carta.
+          </div>
         ) : (
           <div className="space-y-2">
             {!permisos.debeSacarDesempate && (
@@ -290,27 +313,25 @@ export const ArenaDesempate: React.FC<ArenaDesempateProps> = ({
                 Volteo 3D sincronizado en cuanto todos saquen su carta.
               </p>
             )}
-            {(!esTv || permisos.debeSacarDesempate) && (
-              <button
-                type="button"
-                disabled={!permisos.debeSacarDesempate}
-                onClick={() => {
-                  vibrarSeguro(HAPTIC.cardFlip);
-                  onSacarCarta(miJugadorId);
-                }}
-                className={[
-                  "flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#FFD166] via-[#FFB703] to-[#E59A00] px-5 font-black uppercase tracking-[0.14em] text-[#070B13] shadow-[0_12px_28px_-6px_rgba(255,183,3,0.55)] transition-transform active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-none disabled:bg-[#1B263B] disabled:text-slate-400 disabled:shadow-none",
-                  esController ? "min-h-[64px] py-4 text-base" : "min-h-[54px] py-3.5 text-sm",
-                ].join(" ")}
-              >
-                <Swords className="h-5 w-5" />
-                {permisos.debeSacarDesempate
-                  ? desempate.ronda > 1
-                    ? `Sacar carta · Ronda ${desempate.ronda}`
-                    : "Sacar mi carta"
-                  : "Esperando a los demás contrincantes…"}
-              </button>
-            )}
+            <button
+              type="button"
+              disabled={!permisos.debeSacarDesempate}
+              onClick={() => {
+                vibrarSeguro(HAPTIC.cardFlip);
+                onSacarCarta(miJugadorId);
+              }}
+              className={[
+                "flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#FFD166] via-[#FFB703] to-[#E59A00] px-5 font-black uppercase tracking-[0.14em] text-[#070B13] shadow-[0_12px_28px_-6px_rgba(255,183,3,0.55)] transition-transform active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-none disabled:bg-[#1B263B] disabled:text-slate-400 disabled:shadow-none",
+                esController ? "min-h-[64px] py-4 text-base" : "min-h-[54px] py-3.5 text-sm",
+              ].join(" ")}
+            >
+              <Swords className="h-5 w-5" />
+              {permisos.debeSacarDesempate
+                ? desempate.ronda > 1
+                  ? `Sacar carta · Ronda ${desempate.ronda}`
+                  : "Sacar mi carta"
+                : "Esperando a los demás contrincantes…"}
+            </button>
           </div>
         )}
       </div>

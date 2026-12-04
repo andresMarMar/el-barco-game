@@ -12,7 +12,7 @@ import {
   Wifi,
 } from "lucide-react";
 import { obtenerUrlWsPorDefecto, type EstadoConexion } from "../hooks/useBarcoSocket";
-import type { CartaDto } from "../types/protocol";
+import type { CartaDto, RolCliente } from "../types/protocol";
 import { HAPTIC, leerCodigoSalaDeUrl, vibrarSeguro } from "../utils/haptics";
 import type { ViewMode } from "../utils/viewMode";
 import { SpanishCard, SuitGlyph } from "./SpanishCard";
@@ -24,8 +24,13 @@ interface AccesoSalaModalProps {
   viewMode: ViewMode;
   desdeUrlTv: boolean;
   onChangeViewMode: (mode: ViewMode) => void;
-  onCrearSala: (wsUrl: string, nombreHost: string) => void;
-  onUnirseSala: (wsUrl: string, codigoSala: string, nombreJugador: string) => void;
+  onCrearSala: (wsUrl: string, nombreHost: string, rol: RolCliente) => void;
+  onUnirseSala: (
+    wsUrl: string,
+    codigoSala: string,
+    nombreJugador: string,
+    rol: RolCliente,
+  ) => void;
 }
 
 const CARTAS_DECORATIVAS: CartaDto[] = [
@@ -54,7 +59,9 @@ export const AccesoSalaModal: React.FC<AccesoSalaModalProps> = ({
   const [mostrarAvanzado, setMostrarAvanzado] = useState(false);
 
   const conectando = estadoConexion === "conectando" || estadoConexion === "reconectando";
-  const nombreValido = nombre.trim().length > 0;
+  const rolElegido: RolCliente = viewMode === "tv" ? "ESPECTADOR_TV" : "JUGADOR";
+  const nombreEfectivo = nombre.trim() || (rolElegido === "ESPECTADOR_TV" ? "Smart TV" : "");
+  const nombreValido = nombreEfectivo.length > 0;
   const codigoValido = codigoSala.length === 4;
   const urlValida = wsUrl.trim().startsWith("ws://") || wsUrl.trim().startsWith("wss://");
   const puedeEnviar = !conectando && nombreValido && urlValida && (modo === "crear" || codigoValido);
@@ -66,9 +73,9 @@ export const AccesoSalaModal: React.FC<AccesoSalaModalProps> = ({
     if (!puedeEnviar) return;
     vibrarSeguro(HAPTIC.tap);
     if (modo === "crear") {
-      onCrearSala(wsUrl, nombre);
+      onCrearSala(wsUrl, nombreEfectivo, rolElegido);
     } else {
-      onUnirseSala(wsUrl, codigoSala, nombre);
+      onUnirseSala(wsUrl, codigoSala, nombreEfectivo, rolElegido);
     }
   };
 
@@ -224,18 +231,26 @@ export const AccesoSalaModal: React.FC<AccesoSalaModalProps> = ({
                 htmlFor="nombre-jugador-input"
                 className="mb-1.5 block text-[11px] font-extrabold uppercase tracking-[0.14em] text-amber-200/85"
               >
-                {viewMode === "tv" ? "Nombre de esta pantalla (p. ej. TV Salón)" : "Tu apodo en cubierta"}
+                {viewMode === "tv"
+                  ? "Etiqueta de la Smart TV (opcional)"
+                  : "Tu apodo en cubierta"}
               </label>
               <input
                 id="nombre-jugador-input"
                 type="text"
                 autoComplete="nickname"
                 maxLength={18}
-                placeholder={viewMode === "tv" ? "Ej. TV Salón" : "Ej. Capitán Ana"}
+                placeholder={viewMode === "tv" ? "Smart TV (por defecto)" : "Ej. Capitán Ana"}
                 value={nombre}
                 onChange={(e) => setNombre(e.target.value)}
                 className="min-h-[48px] w-full rounded-2xl border border-[#2C3F60] bg-[#070B13]/90 px-4 py-3 text-sm font-semibold text-white placeholder:text-slate-500 focus:border-[#FFB703] focus:outline-none focus:ring-2 focus:ring-[#FFB703]/25"
               />
+              {viewMode === "tv" && (
+                <p className="mt-1.5 text-[11px] font-medium text-amber-200/80">
+                  Entrarás como pantalla espectadora (máx. 1 por sala): no recibirás cartas,
+                  tragos ni turnos de juego.
+                </p>
+              )}
             </div>
 
             {/* Selector visual "¿Cómo vas a jugar?" — compacto y no intrusivo si viene por QR ?room=XXXX */}

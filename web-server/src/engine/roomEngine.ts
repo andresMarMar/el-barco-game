@@ -13,6 +13,7 @@ import type {
   Palo,
   PermisosClienteDto,
   ResultadoPasoBarco,
+  RolCliente,
   SesionSalaPayload,
 } from "../types/protocol.js";
 
@@ -31,6 +32,7 @@ interface JugadorSala {
   sessionToken: string;
   esHost: boolean;
   conectado: boolean;
+  rol: RolCliente;
   tragosTotales: number;
   mano: CartaDto[];
 }
@@ -64,6 +66,18 @@ const LETRAS_CODIGO = "ABCDEFGHJKLMNPQRSTUVWXYZ";
 const MAX_JUGADORES = 10;
 const MIN_JUGADORES = 2;
 
+export function normalizarRolCliente(
+  rol?: string | null,
+  esEspectadorTv?: boolean,
+): RolCliente {
+  if (esEspectadorTv === true) return "ESPECTADOR_TV";
+  const valor = typeof rol === "string" ? rol.trim().toUpperCase() : "";
+  if (valor === "ESPECTADOR_TV" || valor === "TV" || valor === "SMART_TV") {
+    return "ESPECTADOR_TV";
+  }
+  return "JUGADOR";
+}
+
 export class RoomManager {
   private readonly salas = new Map<string, SalaInterna>();
   private readonly rng: () => number;
@@ -76,9 +90,10 @@ export class RoomManager {
     return this.salas.size;
   }
 
-  /** Crea una sala nueva de 4 letras y devuelve los datos de sesión del host. */
-  crearSala(nombreHost: string): SesionSalaPayload {
-    const limpio = nombreHost.trim();
+  /** Crea una sala nueva de 4 letras y devuelve los datos de sesión iniciales. */
+  crearSala(nombreHost: string, rolSolicitado: RolCliente = "JUGADOR"): SesionSalaPayload {
+    const rol = normalizarRolCliente(rolSolicitado);
+    const limpio = nombreHost.trim() || (rol === "ESPECTADOR_TV" ? "Smart TV" : "");
     if (!limpio) {
       throw new RoomError("NOMBRE_INVALIDO", "Escribe un nombre para crear la sala");
     }
@@ -87,8 +102,9 @@ export class RoomManager {
       id: "j1",
       nombre: limpio,
       sessionToken: this.generarToken(),
-      esHost: true,
+      esHost: rol === "JUGADOR",
       conectado: true,
+      rol,
       tragosTotales: 0,
       mano: [],
     };
@@ -113,24 +129,44 @@ export class RoomManager {
       codigoSala,
       jugadorId: jugador.id,
       sessionToken: jugador.sessionToken,
+      rol: jugador.rol,
     };
   }
 
-  /** Une un jugador a una sala existente por código de 4 letras. */
-  unirseSala(codigoSala: string, nombreJugador: string): SesionSalaPayload {
+  /** Une un jugador activo o una pantalla Smart TV (máx. 1 por sala) a una sala existente. */
+  unirseSala(
+    codigoSala: string,
+    nombreJugador: string,
+    rolSolicitado: RolCliente = "JUGADOR",
+  ): SesionSalaPayload {
     const sala = this.obtenerSala(codigoSala);
-    const limpio = nombreJugador.trim();
+    const rol = normalizarRolCliente(rolSolicitado);
+    const limpio = nombreJugador.trim() || (rol === "ESPECTADOR_TV" ? "Smart TV" : "");
     if (!limpio) {
       throw new RoomError("NOMBRE_INVALIDO", "Escribe tu nombre para unirte");
     }
-    if (sala.fase !== "SIN_INICIAR") {
-      throw new RoomError("PARTIDA_EN_CURSO", "La partida ya ha comenzado en esta sala");
+
+    if (rol === "ESPECTADOR_TV") {
+      if (this.obtenerSmartTvConectada(sala)) {
+        throw new RoomError(
+          "SMART_TV_OCUPADA",
+          "Ya hay una Smart TV activa en esta sala (máximo 1 por sala). Únete como jugador.",
+        );
+      }
+    } else {
+      if (sala.fase !== "SIN_INICIAR") {
+        throw new RoomError("PARTIDA_EN_CURSO", "La partida ya ha comenzado en esta sala");
+      }
+      if (this.obtenerJugadoresActivos(sala).length >= MAX_JUGADORES) {
+        throw new RoomError(
+          "SALA_LLENA",
+          `La sala alcanzó el límite de ${MAX_JUGADORES} jugadores activos`,
+        );
+      }
     }
-    if (sala.jugadores.length >= MAX_JUGADORES) {
-      throw new RoomError("SALA_LLENA", `La sala alcanzó el límite de ${MAX_JUGADORES} jugadores`);
-    }
+
     if (sala.jugadores.some((j) => j.nombre.toLowerCase() === limpio.toLowerCase())) {
-      throw new RoomError("NOMBRE_DUPLICADO", `Ya existe un jugador llamado "${limpio}" en la sala`);
+      throw new RoomError("NOMBRE_DUPLICADO", `Ya existe un participante llamado "${limpio}" en la sala`);
     }
 
     const jugador: JugadorSala = {
@@ -139,30 +175,80 @@ export class RoomManager {
       sessionToken: this.generarToken(),
       esHost: false,
       conectado: true,
+      rol,
       tragosTotales: 0,
       mano: [],
     };
     sala.jugadores.push(jugador);
+    this.asegurarHostActivo(sala);
 
     return {
       codigoSala: sala.codigoSala,
       jugadorId: jugador.id,
       sessionToken: jugador.sessionToken,
+      rol: jugador.rol,
     };
   }
 
-  /** Restaura una sesión existente validando `sessionToken`. */
+  /** Cambia el rol entre jugador activo y espectador Smart TV únicamente en el lobby (SIN_INICIAR). */
+  cambiarRol(codigoSala: string, jugadorId: string, rolSolicitado: RolCliente): void {
+    const sala = this.obtenerSala(codigoSala);
+    if (sala.fase !== "SIN_INICIAR") {
+      throw new RoomError(
+        "CAMBIO_ROL_BLOQUEADO",
+        "No puedes cambiar entre Jugador y Smart TV una vez iniciada la partida",
+      );
+    }
+
+    const jugador = this.obtenerJugador(sala, jugadorId);
+    const nuevoRol = normalizarRolCliente(rolSolicitado);
+    if (jugador.rol === nuevoRol) return;
+
+    if (nuevoRol === "ESPECTADOR_TV") {
+      if (this.obtenerSmartTvConectada(sala, jugador.id)) {
+        throw new RoomError(
+          "SMART_TV_OCUPADA",
+          "Ya hay una Smart TV activa en esta sala (máximo 1 por sala)",
+        );
+      }
+      jugador.rol = "ESPECTADOR_TV";
+      jugador.esHost = false;
+      jugador.mano = [];
+      jugador.tragosTotales = 0;
+      delete sala.tragosPendientesPorJugador[jugador.id];
+      this.asegurarHostActivo(sala);
+      return;
+    }
+
+    if (this.obtenerJugadoresActivos(sala).length >= MAX_JUGADORES) {
+      throw new RoomError(
+        "SALA_LLENA",
+        `La sala alcanzó el límite de ${MAX_JUGADORES} jugadores activos`,
+      );
+    }
+    jugador.rol = "JUGADOR";
+    this.asegurarHostActivo(sala);
+  }
+
+  /** Restaura una sesión existente validando `sessionToken` y el límite de 1 Smart TV activa. */
   reconectar(codigoSala: string, jugadorId: string, sessionToken: string): SesionSalaPayload {
     const sala = this.obtenerSala(codigoSala);
     const jugador = sala.jugadores.find((j) => j.id === jugadorId);
     if (!jugador || jugador.sessionToken !== sessionToken) {
       throw new RoomError("SESION_INVALIDA", "Sesión expirada o credenciales inválidas");
     }
+    if (jugador.rol === "ESPECTADOR_TV" && this.obtenerSmartTvConectada(sala, jugador.id)) {
+      throw new RoomError(
+        "SMART_TV_OCUPADA",
+        "Ya hay otra Smart TV activa en esta sala (máximo 1 por sala)",
+      );
+    }
     jugador.conectado = true;
     return {
       codigoSala: sala.codigoSala,
       jugadorId: jugador.id,
       sessionToken: jugador.sessionToken,
+      rol: jugador.rol,
     };
   }
 
@@ -175,18 +261,25 @@ export class RoomManager {
     return true;
   }
 
-  /** Inicia (o reinicia) una partida en la sala repartiendo 4 o 5 cartas privadas por jugador. */
+  /** Inicia (o reinicia) una partida repartiendo 4 o 5 cartas privadas solo a jugadores activos. */
   iniciarPartida(codigoSala: string, solicitanteId: string, cartasPorJugador = 4): void {
     const sala = this.obtenerSala(codigoSala);
     const solicitante = this.obtenerJugador(sala, solicitanteId);
+    this.exigirJugadorActivo(solicitante);
     if (!solicitante.esHost) {
       throw new RoomError("SOLO_HOST", "Solo el anfitrión puede iniciar la partida");
     }
-    if (sala.jugadores.length < MIN_JUGADORES) {
-      throw new RoomError("FALTAN_JUGADORES", `Se necesitan al menos ${MIN_JUGADORES} jugadores`);
+
+    const jugadoresActivos = this.obtenerJugadoresActivos(sala);
+    if (jugadoresActivos.length < MIN_JUGADORES) {
+      throw new RoomError(
+        "FALTAN_JUGADORES",
+        `Se necesitan al menos ${MIN_JUGADORES} jugadores activos (sin contar la Smart TV)`,
+      );
     }
+
     const cartasPorMano = cartasPorJugador === 5 ? 5 : 4;
-    const numMazos = mazosNecesarios(sala.jugadores.length, cartasPorMano);
+    const numMazos = mazosNecesarios(jugadoresActivos.length, cartasPorMano);
     const barajada = barajarCartas(crearBarajaEspanola(numMazos), this.rng);
 
     const cartasPiramide = barajada.splice(0, 15);
@@ -201,9 +294,13 @@ export class RoomManager {
     sala.tragosCastigoBarco = 0;
     sala.ultimoResultadoBarco = null;
 
-    for (const jugador of sala.jugadores) {
-      jugador.mano = barajada.splice(0, cartasPorMano);
-      jugador.tragosTotales = 0;
+    for (const participante of sala.jugadores) {
+      participante.tragosTotales = 0;
+      if (participante.rol === "ESPECTADOR_TV") {
+        participante.mano = [];
+      } else {
+        participante.mano = barajada.splice(0, cartasPorMano);
+      }
     }
 
     sala.mazo = barajada;
@@ -215,6 +312,7 @@ export class RoomManager {
     const sala = this.obtenerSala(codigoSala);
     this.exigirFase(sala, "PIRAMIDE");
     const solicitante = this.obtenerJugador(sala, solicitanteId);
+    this.exigirJugadorActivo(solicitante);
     if (!solicitante.esHost) {
       throw new RoomError("SOLO_HOST", "Solo el anfitrión puede destapar cartas de la pirámide");
     }
@@ -236,7 +334,7 @@ export class RoomManager {
     sala.indiceCartaPiramideActual = siguiente;
   }
 
-  /** Permite a un jugador descartar cartas de su mano que coincidan con la carta activa de pirámide. */
+  /** Permite a un jugador activo descartar cartas de su mano que coincidan con la carta activa. */
   descartarCartas(codigoSala: string, jugadorId: string, idsCartas: string[]): void {
     const sala = this.obtenerSala(codigoSala);
     this.exigirFase(sala, "PIRAMIDE");
@@ -245,6 +343,8 @@ export class RoomManager {
       throw new RoomError("SIN_CARTA_ACTIVA", "Aún no se ha destapado ninguna carta de la pirámide");
     }
     const jugador = this.obtenerJugador(sala, jugadorId);
+    this.exigirJugadorActivo(jugador);
+
     if (idsCartas.length === 0) {
       throw new RoomError("DESCARTES_VACIOS", "Selecciona al menos una carta para descartar");
     }
@@ -275,7 +375,7 @@ export class RoomManager {
       (sala.tragosPendientesPorJugador[jugador.id] ?? 0) + tragosGanados;
   }
 
-  /** Reparte los tragos pendientes del jugador origen entre otros jugadores de la sala. */
+  /** Reparte los tragos pendientes del jugador origen solo entre otros jugadores activos (nunca Smart TV). */
   repartirTragos(
     codigoSala: string,
     origenJugadorId: string,
@@ -283,7 +383,9 @@ export class RoomManager {
   ): void {
     const sala = this.obtenerSala(codigoSala);
     this.exigirFase(sala, "PIRAMIDE");
-    this.obtenerJugador(sala, origenJugadorId);
+    const origen = this.obtenerJugador(sala, origenJugadorId);
+    this.exigirJugadorActivo(origen);
+
     const pendientes = sala.tragosPendientesPorJugador[origenJugadorId] ?? 0;
     if (pendientes <= 0) {
       throw new RoomError("SIN_TRAGOS_PENDIENTES", "No tienes tragos pendientes de repartir");
@@ -302,7 +404,13 @@ export class RoomManager {
       if (destinoId === origenJugadorId) {
         throw new RoomError("AUTO_REPARTO", "No puedes repartir tragos a ti mismo");
       }
-      this.obtenerJugador(sala, destinoId);
+      const destino = this.obtenerJugador(sala, destinoId);
+      if (destino.rol === "ESPECTADOR_TV") {
+        throw new RoomError(
+          "DESTINO_ESPECTADOR_TV",
+          `No puedes repartir tragos a "${destino.nombre}" porque es una Smart TV espectadora`,
+        );
+      }
       suma += cantidad;
     }
 
@@ -324,6 +432,9 @@ export class RoomManager {
   sacarCartaDesempate(codigoSala: string, jugadorId: string): void {
     const sala = this.obtenerSala(codigoSala);
     this.exigirFase(sala, "DESEMPATE");
+    const jugador = this.obtenerJugador(sala, jugadorId);
+    this.exigirJugadorActivo(jugador);
+
     if (!sala.desempate) {
       throw new RoomError("SIN_DESEMPATE", "No hay ningún duelo de desempate activo");
     }
@@ -352,7 +463,7 @@ export class RoomManager {
     }
   }
 
-  /** Confirma el cierre del duelo resuelto, anota 1 trago al perdedor y pasa al Barco. */
+  /** Confirma el cierre del duelo resuelto, anota 1 trago al perdedor activo y pasa al Barco. */
   confirmarFinDesempate(codigoSala: string, solicitanteId: string): void {
     const sala = this.obtenerSala(codigoSala);
     this.exigirFase(sala, "DESEMPATE");
@@ -361,11 +472,13 @@ export class RoomManager {
       throw new RoomError("DESEMPATE_PENDIENTE", "El duelo de desempate aún no se ha resuelto");
     }
     const solicitante = this.obtenerJugador(sala, solicitanteId);
+    this.exigirJugadorActivo(solicitante);
     if (!solicitante.esHost && solicitante.id !== duelo.perdedorId) {
       throw new RoomError("SIN_PERMISO", "Solo el anfitrión o el perdedor puede continuar al Barco");
     }
 
     const perdedor = this.obtenerJugador(sala, duelo.perdedorId);
+    this.exigirJugadorActivo(perdedor);
     perdedor.tragosTotales += 1;
 
     for (const carta of Object.values(duelo.cartasExtraidas)) {
@@ -377,7 +490,7 @@ export class RoomManager {
     sala.fase = "BARCO_PASO_1_PAR_IMPAR";
   }
 
-  /** Resuelve uno de los 4 pasos de la fase de El Barco para el jugador penalizado. */
+  /** Resuelve uno de los 4 pasos de la fase de El Barco para el jugador activo penalizado. */
   responderBarco(
     codigoSala: string,
     jugadorId: string,
@@ -386,6 +499,9 @@ export class RoomManager {
     eleccionPalo?: Palo | null,
   ): void {
     const sala = this.obtenerSala(codigoSala);
+    const jugadorEnBarco = this.obtenerJugador(sala, jugadorId);
+    this.exigirJugadorActivo(jugadorEnBarco);
+
     if (!sala.jugadorEnBarcoId || sala.jugadorEnBarcoId !== jugadorId) {
       throw new RoomError("NO_ES_TU_TURNO", "Solo el jugador que está en El Barco puede responder");
     }
@@ -448,7 +564,6 @@ export class RoomManager {
     sala.cartasBarcoReveladas.push(carta);
     sala.ultimoResultadoBarco = resultado;
 
-    const jugadorEnBarco = this.obtenerJugador(sala, jugadorId);
     if (resultado === "ACIERTO") {
       sala.rachaBarco.push(carta);
       sala.fase = siguienteFase[paso];
@@ -465,7 +580,7 @@ export class RoomManager {
     }
   }
 
-  /** Devuelve los IDs de todos los jugadores registrados en [codigoSala]. */
+  /** Devuelve los IDs de todos los participantes registrados en [codigoSala]. */
   obtenerIdsJugadores(codigoSala: string): string[] {
     const sala = this.salas.get(codigoSala.trim().toUpperCase());
     return sala ? sala.jugadores.map((j) => j.id) : [];
@@ -473,7 +588,7 @@ export class RoomManager {
 
   /**
    * Construye la vista personalizada de [EstadoSalaPayload] para [paraJugadorId]:
-   * - Solo expone `miManoPrivada` del jugador consultado.
+   * - Solo expone `miManoPrivada` del jugador activo consultado (si es Smart TV, siempre `[]`).
    * - Oculta cartas boca abajo de la pirámide y cartas aún no reveladas del desempate.
    */
   construirEstadoParaCliente(codigoSala: string, paraJugadorId: string): EstadoSalaPayload {
@@ -482,6 +597,7 @@ export class RoomManager {
 
     const jugadorActivoId = this.calcularJugadorActivoId(sala);
     const permisosCliente = this.calcularPermisos(sala, jugador);
+    const smartTvActiva = this.obtenerSmartTvConectada(sala);
 
     return {
       codigoSala: sala.codigoSala,
@@ -492,8 +608,10 @@ export class RoomManager {
         nombre: j.nombre,
         esHost: j.esHost,
         conectado: j.conectado,
-        tragosTotales: j.tragosTotales,
-        cantidadCartasMano: j.mano.length,
+        tragosTotales: j.rol === "ESPECTADOR_TV" ? 0 : j.tragosTotales,
+        cantidadCartasMano: j.rol === "ESPECTADOR_TV" ? 0 : j.mano.length,
+        rol: j.rol,
+        esEspectadorTv: j.rol === "ESPECTADOR_TV",
       })),
       tableroPiramide:
         sala.piramide.length > 0
@@ -519,9 +637,12 @@ export class RoomManager {
             }
           : null,
       desempate: sala.desempate ? serializarDesempatePublico(sala.desempate) : null,
-      miManoPrivada: [...jugador.mano],
+      miManoPrivada: jugador.rol === "ESPECTADOR_TV" ? [] : [...jugador.mano],
       permisosCliente,
       miJugadorId: jugador.id,
+      miRol: jugador.rol,
+      smartTvOcupada: smartTvActiva !== null,
+      smartTvId: smartTvActiva?.id ?? null,
       sessionToken: jugador.sessionToken,
       cartasRestantesMazo: sala.mazo.length,
       tragosPendientesPorJugador: { ...sala.tragosPendientesPorJugador },
@@ -535,6 +656,49 @@ export class RoomManager {
   }
 
   // ──────────────────────────── Auxiliares internos ────────────────────────
+
+  private obtenerJugadoresActivos(sala: SalaInterna): JugadorSala[] {
+    return sala.jugadores.filter((j) => j.rol !== "ESPECTADOR_TV");
+  }
+
+  private obtenerSmartTvConectada(
+    sala: SalaInterna,
+    excluirJugadorId?: string,
+  ): JugadorSala | null {
+    return (
+      sala.jugadores.find(
+        (j) =>
+          j.rol === "ESPECTADOR_TV" &&
+          j.conectado &&
+          (!excluirJugadorId || j.id !== excluirJugadorId),
+      ) ?? null
+    );
+  }
+
+  /** Garantiza que el host sea siempre un jugador activo (nunca una pantalla Smart TV). */
+  private asegurarHostActivo(sala: SalaInterna): void {
+    for (const j of sala.jugadores) {
+      if (j.rol === "ESPECTADOR_TV") {
+        j.esHost = false;
+      }
+    }
+    const activos = this.obtenerJugadoresActivos(sala);
+    if (activos.length === 0) return;
+    const hostActual = activos.find((j) => j.esHost);
+    if (!hostActual) {
+      const primerConectado = activos.find((j) => j.conectado) ?? activos[0];
+      primerConectado.esHost = true;
+    }
+  }
+
+  private exigirJugadorActivo(jugador: JugadorSala): void {
+    if (jugador.rol === "ESPECTADOR_TV") {
+      throw new RoomError(
+        "SOLO_JUGADORES",
+        "La pantalla Smart TV está en modo espectador y no puede realizar acciones de jugador",
+      );
+    }
+  }
 
   private construirPiramide(cartas: CartaDto[]): CartaPiramideInterna[] {
     const resultado: CartaPiramideInterna[] = [];
@@ -555,8 +719,15 @@ export class RoomManager {
 
   private cerrarPiramide(sala: SalaInterna): void {
     sala.descarte.push(...sala.piramide.map((c) => c.carta));
-    const maxCartas = Math.max(...sala.jugadores.map((j) => j.mano.length));
-    const empatados = sala.jugadores.filter((j) => j.mano.length === maxCartas).map((j) => j.id);
+    const jugadoresActivos = this.obtenerJugadoresActivos(sala);
+    if (jugadoresActivos.length === 0) {
+      throw new RoomError("FALTAN_JUGADORES", "No hay jugadores activos para continuar al Barco");
+    }
+
+    const maxCartas = Math.max(...jugadoresActivos.map((j) => j.mano.length));
+    const empatados = jugadoresActivos
+      .filter((j) => j.mano.length === maxCartas)
+      .map((j) => j.id);
 
     if (empatados.length === 1) {
       sala.jugadorEnBarcoId = empatados[0];
@@ -585,13 +756,14 @@ export class RoomManager {
   }
 
   private calcularJugadorActivoId(sala: SalaInterna): string | null {
+    const activos = this.obtenerJugadoresActivos(sala);
     if (sala.fase === "SIN_INICIAR" || sala.fase === "FINALIZADO") {
-      return sala.jugadores.find((j) => j.esHost)?.id ?? null;
+      return activos.find((j) => j.esHost)?.id ?? null;
     }
     if (sala.fase === "PIRAMIDE") {
       const pendiente = Object.entries(sala.tragosPendientesPorJugador).find(([, n]) => n > 0);
       if (pendiente) return pendiente[0];
-      return sala.jugadores.find((j) => j.esHost)?.id ?? null;
+      return activos.find((j) => j.esHost)?.id ?? null;
     }
     if (sala.fase === "DESEMPATE") {
       if (!sala.desempate) return null;
@@ -605,9 +777,13 @@ export class RoomManager {
   }
 
   private calcularPermisos(sala: SalaInterna, jugador: JugadorSala): PermisosClienteDto {
+    if (jugador.rol === "ESPECTADOR_TV") {
+      return { puedoAccionar: false, debeSacarDesempate: false };
+    }
+
     if (sala.fase === "SIN_INICIAR") {
       return {
-        puedoAccionar: jugador.esHost && sala.jugadores.length >= MIN_JUGADORES,
+        puedoAccionar: jugador.esHost && this.obtenerJugadoresActivos(sala).length >= MIN_JUGADORES,
         debeSacarDesempate: false,
       };
     }

@@ -165,3 +165,124 @@ describe("RoomManager — salas, privacidad, pirámide, desempate y El Barco", (
     expect(manager.construirEstadoParaCliente(host.codigoSala, "j2").fase).toBe("FINALIZADO");
   });
 });
+
+describe("Rol espectador Smart TV — máximo 1 por sala y exclusión total del juego", () => {
+  it("impone máximo 1 Smart TV por sala, promueve al primer jugador a host y bloquea cambios en partida", () => {
+    const manager = new RoomManager(() => 0.2);
+    const tv = manager.crearSala("TV Salón", "ESPECTADOR_TV");
+    expect(tv.rol).toBe("ESPECTADOR_TV");
+
+    // Una segunda Smart TV es rechazada
+    expect(() => manager.unirseSala(tv.codigoSala, "TV Cocina", "ESPECTADOR_TV")).toThrowError(
+      /Smart TV/i,
+    );
+
+    // El primer jugador activo hereda el rol de anfitrión automáticamente
+    const ana = manager.unirseSala(tv.codigoSala, "Ana", "JUGADOR");
+    const estadoCon1 = manager.construirEstadoParaCliente(tv.codigoSala, ana.jugadorId);
+    expect(estadoCon1.smartTvOcupada).toBe(true);
+    expect(estadoCon1.smartTvId).toBe(tv.jugadorId);
+    expect(estadoCon1.jugadores.find((j) => j.id === ana.jugadorId)?.esHost).toBe(true);
+    expect(estadoCon1.jugadores.find((j) => j.id === tv.jugadorId)?.esHost).toBe(false);
+    expect(estadoCon1.jugadores.find((j) => j.id === tv.jugadorId)?.esEspectadorTv).toBe(true);
+
+    // 1 jugador + 1 TV NO alcanzan para iniciar (requiere al menos 2 jugadores activos)
+    expect(() => manager.iniciarPartida(tv.codigoSala, ana.jugadorId, 4)).toThrow(RoomError);
+    // La Smart TV nunca puede iniciar la partida
+    expect(() => manager.iniciarPartida(tv.codigoSala, tv.jugadorId, 4)).toThrow(RoomError);
+
+    // Un jugador no puede cambiarse a Smart TV si ya existe una ocupada
+    expect(() => manager.cambiarRol(tv.codigoSala, ana.jugadorId, "ESPECTADOR_TV")).toThrowError(
+      /Smart TV/i,
+    );
+
+    const carlos = manager.unirseSala(tv.codigoSala, "Carlos", "JUGADOR");
+    manager.iniciarPartida(tv.codigoSala, ana.jugadorId, 4);
+
+    // Una vez iniciada la partida, nadie puede cambiar de rol
+    expect(() => manager.cambiarRol(tv.codigoSala, carlos.jugadorId, "ESPECTADOR_TV")).toThrowError(
+      /iniciada/i,
+    );
+    expect(() => manager.cambiarRol(tv.codigoSala, tv.jugadorId, "JUGADOR")).toThrowError(
+      /iniciada/i,
+    );
+  });
+
+  it("excluye a la Smart TV de cartas, reparto de tragos, desempate y Las 4 Pruebas de El Barco", () => {
+    const manager = new RoomManager(() => 0.15);
+    const ana = manager.crearSala("Ana", "JUGADOR");
+    const carlos = manager.unirseSala(ana.codigoSala, "Carlos", "JUGADOR");
+    const tv = manager.unirseSala(ana.codigoSala, "Smart TV", "ESPECTADOR_TV");
+
+    manager.iniciarPartida(ana.codigoSala, ana.jugadorId, 4);
+
+    // La Smart TV no recibe cartas ni permisos de acción
+    const vistaTv = manager.construirEstadoParaCliente(ana.codigoSala, tv.jugadorId);
+    expect(vistaTv.miRol).toBe("ESPECTADOR_TV");
+    expect(vistaTv.miManoPrivada).toEqual([]);
+    expect(vistaTv.permisosCliente).toEqual({ puedoAccionar: false, debeSacarDesempate: false });
+
+    // Destapamos hasta que Ana o Carlos pueda descartar y comprobamos que repartir tragos a la TV se rechaza
+    let origenDescarteId: string | null = null;
+    for (let paso = 0; paso < 15 && !origenDescarteId; paso++) {
+      manager.destaparCartaPiramide(ana.codigoSala, ana.jugadorId);
+      const vAna = manager.construirEstadoParaCliente(ana.codigoSala, ana.jugadorId);
+      const vCarlos = manager.construirEstadoParaCliente(ana.codigoSala, carlos.jugadorId);
+      const cartaActiva =
+        vAna.tableroPiramide?.cartas[vAna.tableroPiramide.indiceCartaActual]?.carta;
+      if (!cartaActiva) continue;
+
+      const coincAna = vAna.miManoPrivada.find((c) => c.numero === cartaActiva.numero);
+      if (coincAna) {
+        manager.descartarCartas(ana.codigoSala, ana.jugadorId, [coincAna.id]);
+        origenDescarteId = ana.jugadorId;
+        break;
+      }
+      const coincCarlos = vCarlos.miManoPrivada.find((c) => c.numero === cartaActiva.numero);
+      if (coincCarlos) {
+        manager.descartarCartas(ana.codigoSala, carlos.jugadorId, [coincCarlos.id]);
+        origenDescarteId = carlos.jugadorId;
+        break;
+      }
+    }
+
+    expect(origenDescarteId).not.toBeNull();
+    const estadoPend = manager.construirEstadoParaCliente(ana.codigoSala, origenDescarteId!);
+    const tragosPend = estadoPend.tragosPendientesPorJugador[origenDescarteId!] ?? 0;
+    expect(tragosPend).toBeGreaterThan(0);
+
+    // Rechaza asignar tragos a la Smart TV
+    expect(() =>
+      manager.repartirTragos(ana.codigoSala, origenDescarteId!, { [tv.jugadorId]: tragosPend }),
+    ).toThrowError(/Smart TV/i);
+
+    // Reparte legalmente al otro jugador activo
+    const destinoLegal = origenDescarteId === ana.jugadorId ? carlos.jugadorId : ana.jugadorId;
+    manager.repartirTragos(ana.codigoSala, origenDescarteId!, { [destinoLegal]: tragosPend });
+
+    // Cerramos el resto de la pirámide
+    while (manager.construirEstadoParaCliente(ana.codigoSala, ana.jugadorId).fase === "PIRAMIDE") {
+      manager.destaparCartaPiramide(ana.codigoSala, ana.jugadorId);
+    }
+
+    const postPiramide = manager.construirEstadoParaCliente(ana.codigoSala, tv.jugadorId);
+    // La TV nunca entra en desempate ni en El Barco
+    if (postPiramide.fase === "DESEMPATE") {
+      expect(postPiramide.desempate?.contendientesIds).not.toContain(tv.jugadorId);
+      expect(() => manager.sacarCartaDesempate(ana.codigoSala, tv.jugadorId)).toThrow(RoomError);
+    } else {
+      expect(postPiramide.fase).toBe("BARCO_PASO_1_PAR_IMPAR");
+      expect(postPiramide.tableroBarco?.jugadorEnBarcoId).not.toBe(tv.jugadorId);
+      expect(postPiramide.permisosCliente).toEqual({
+        puedoAccionar: false,
+        debeSacarDesempate: false,
+      });
+      expect(() => manager.responderBarco(ana.codigoSala, tv.jugadorId, 1, true)).toThrow(RoomError);
+    }
+
+    // La Smart TV mantiene siempre 0 tragos y 0 cartas
+    const dtoTv = postPiramide.jugadores.find((j) => j.id === tv.jugadorId);
+    expect(dtoTv?.tragosTotales).toBe(0);
+    expect(dtoTv?.cantidadCartasMano).toBe(0);
+  });
+});

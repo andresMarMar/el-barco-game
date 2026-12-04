@@ -1,5 +1,7 @@
 export type Palo = "OROS" | "COPAS" | "ESPADAS" | "BASTOS";
 
+export type RolCliente = "JUGADOR" | "ESPECTADOR_TV";
+
 export type FaseSala =
   | "SIN_INICIAR"
   | "PIRAMIDE"
@@ -25,6 +27,8 @@ export interface JugadorRemotoDto {
   conectado: boolean;
   tragosTotales: number;
   cantidadCartasMano: number;
+  rol?: RolCliente;
+  esEspectadorTv?: boolean;
 }
 
 export interface CartaPiramideDto {
@@ -78,6 +82,9 @@ export interface EstadoSalaPayload {
   miManoPrivada: CartaDto[];
   permisosCliente: PermisosClienteDto;
   miJugadorId: string;
+  miRol?: RolCliente;
+  smartTvOcupada?: boolean;
+  smartTvId?: string | null;
   sessionToken: string;
   cartasRestantesMazo: number;
   tragosPendientesPorJugador: Record<string, number>;
@@ -87,6 +94,7 @@ export interface SesionSalaPayload {
   codigoSala: string;
   jugadorId: string;
   sessionToken: string;
+  rol?: RolCliente;
 }
 
 export interface ErrorAccionPayload {
@@ -101,11 +109,19 @@ export interface SocketMessage<T = unknown> {
 
 export interface CrearSalaPayload {
   nombreHost: string;
+  rol?: RolCliente;
+  esEspectadorTv?: boolean;
 }
 
 export interface UnirseSalaPayload {
   codigoSala: string;
   nombreJugador: string;
+  rol?: RolCliente;
+  esEspectadorTv?: boolean;
+}
+
+export interface CambiarRolPayload {
+  rol: RolCliente;
 }
 
 export interface ReconectarPayload {

@@ -11,6 +11,7 @@ import {
   X,
 } from "lucide-react";
 import {
+  esJugadorEspectadorTv,
   nombreLegibleCarta,
   nombreValorCarta,
   type CartaDto,
@@ -31,6 +32,7 @@ interface PiramideBoardProps {
   tragosPendientes: Record<string, number>;
   cartasRestantesMazo: number;
   puedoDestapar: boolean;
+  esEspectadorTv?: boolean;
   viewMode?: ViewMode;
   onDestapar: () => void;
   onRepartirTragos: (asignaciones: Record<string, number>) => void;
@@ -52,6 +54,7 @@ export const PiramideBoard: React.FC<PiramideBoardProps> = ({
   tragosPendientes,
   cartasRestantesMazo,
   puedoDestapar,
+  esEspectadorTv = false,
   viewMode = "standard",
   onDestapar,
   onRepartirTragos,
@@ -59,8 +62,8 @@ export const PiramideBoard: React.FC<PiramideBoardProps> = ({
   const [abiertoReparto, setAbiertoReparto] = useState(false);
   const [asignaciones, setAsignaciones] = useState<Record<string, number>>({});
 
-  const esTv = viewMode === "tv";
-  const esController = viewMode === "controller";
+  const esTv = esEspectadorTv || viewMode === "tv";
+  const esController = !esEspectadorTv && viewMode === "controller";
   // En TV compartida nunca exponemos coincidencias con la mano privada del dispositivo.
   const mostrarCoincidenciasPrivadas = !esTv;
 
@@ -88,10 +91,25 @@ export const PiramideBoard: React.FC<PiramideBoardProps> = ({
     }));
   }, [tablero.cartas]);
 
-  const entradasPendientes = Object.entries(tragosPendientes).filter(([, n]) => n > 0);
-  const misTragosPendientes = tragosPendientes[miJugadorId] ?? 0;
-  const destinos = jugadores.filter((j) => j.id !== miJugadorId);
-  const asignados = Object.values(asignaciones).reduce((a, b) => a + b, 0);
+  const jugadoresPorId = useMemo(
+    () => Object.fromEntries(jugadores.map((j) => [j.id, j])),
+    [jugadores],
+  );
+
+  // Excluimos estrictamente a cualquier espectador Smart TV del reparto de tragos
+  const entradasPendientes = Object.entries(tragosPendientes).filter(
+    ([id, n]) => n > 0 && !esJugadorEspectadorTv(jugadoresPorId[id]),
+  );
+  const misTragosPendientes = esEspectadorTv ? 0 : (tragosPendientes[miJugadorId] ?? 0);
+  const destinos = useMemo(
+    () => jugadores.filter((j) => j.id !== miJugadorId && !esJugadorEspectadorTv(j)),
+    [jugadores, miJugadorId],
+  );
+  const idsDestinosValidos = useMemo(() => new Set(destinos.map((d) => d.id)), [destinos]);
+  const asignados = Object.entries(asignaciones).reduce(
+    (acc, [id, n]) => (idsDestinosValidos.has(id) ? acc + n : acc),
+    0,
+  );
   const restantes = misTragosPendientes - asignados;
 
   const piramideCompleta = tablero.indiceCartaActual >= tablero.cartas.length - 1;
@@ -221,7 +239,9 @@ export const PiramideBoard: React.FC<PiramideBoardProps> = ({
               onClick={() => {
                 vibrarSeguro(HAPTIC.success);
                 const filtradas = Object.fromEntries(
-                  Object.entries(asignaciones).filter(([, n]) => n > 0),
+                  Object.entries(asignaciones).filter(
+                    ([id, n]) => n > 0 && idsDestinosValidos.has(id),
+                  ),
                 );
                 onRepartirTragos(filtradas);
                 setAbiertoReparto(false);
@@ -483,7 +503,7 @@ export const PiramideBoard: React.FC<PiramideBoardProps> = ({
 
       {renderTragosPendientes()}
 
-      {(!esTv || puedoDestapar) && renderBotonDestapar()}
+      {(!esTv || (puedoDestapar && !esEspectadorTv)) && renderBotonDestapar()}
     </div>
   );
 

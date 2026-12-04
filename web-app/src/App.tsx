@@ -8,6 +8,7 @@ import {
   QrCode,
   RefreshCw,
   Trophy,
+  Tv,
   Wifi,
   WifiOff,
 } from "lucide-react";
@@ -23,7 +24,11 @@ import { PulsingDrinkBadge } from "./components/PulsingDrinkBadge";
 import { SpanishCard } from "./components/SpanishCard";
 import { ViewModeSelector } from "./components/ViewModeSelector";
 import { useBarcoSocket } from "./hooks/useBarcoSocket";
-import type { FaseSala } from "./types/protocol";
+import {
+  esJugadorEspectadorTv,
+  type FaseSala,
+  type RolCliente,
+} from "./types/protocol";
 import { HAPTIC, construirEnlaceInvitacion, vibrarSeguro } from "./utils/haptics";
 import {
   guardarViewMode,
@@ -60,6 +65,7 @@ export const App: React.FC = () => {
     errorMensaje,
     crearSala,
     unirseSala,
+    cambiarRol,
     salirSala,
     iniciarPartida,
     destaparCartaPiramide,
@@ -77,10 +83,66 @@ export const App: React.FC = () => {
   const [cartasNuevaRonda, setCartasNuevaRonda] = useState<4 | 5>(4);
   const [alertaTragos, setAlertaTragos] = useState<DrinkAlertState | null>(null);
 
-  const cambiarViewMode = useCallback((nuevoModo: ViewMode) => {
+  const miJugador = estadoSala?.jugadores.find((j) => j.id === estadoSala.miJugadorId) ?? null;
+  const miRol: RolCliente =
+    estadoSala?.miRol ?? (esJugadorEspectadorTv(miJugador) ? "ESPECTADOR_TV" : "JUGADOR");
+  const soyEspectadorTv = Boolean(estadoSala && miRol === "ESPECTADOR_TV");
+  const partidaEnCurso = Boolean(estadoSala && estadoSala.fase !== "SIN_INICIAR");
+  const smartTvOcupadaPorOtro = Boolean(
+    estadoSala?.smartTvOcupada &&
+      estadoSala.smartTvId &&
+      estadoSala.smartTvId !== estadoSala.miJugadorId,
+  );
+
+  // El modo de vista efectivo en sala siempre respeta el rol autoritativo del servidor
+  const effectiveViewMode: ViewMode = !estadoSala
+    ? viewMode
+    : soyEspectadorTv
+      ? "tv"
+      : viewMode === "tv"
+        ? "standard"
+        : viewMode;
+
+  const cambiarViewModeAcceso = useCallback((nuevoModo: ViewMode) => {
     setViewMode(nuevoModo);
     guardarViewMode(nuevoModo);
   }, []);
+
+  const cambiarViewModeEnSala = useCallback(
+    (nuevoModo: ViewMode) => {
+      if (!estadoSala) {
+        cambiarViewModeAcceso(nuevoModo);
+        return;
+      }
+
+      if (nuevoModo === "tv") {
+        // Bloqueado una vez iniciada la partida o si ya existe una Smart TV ocupada
+        if (partidaEnCurso || smartTvOcupadaPorOtro) return;
+        if (!soyEspectadorTv) {
+          cambiarRol("ESPECTADOR_TV");
+        }
+        setViewMode("tv");
+        guardarViewMode("tv");
+        return;
+      }
+
+      // Cambio a modo jugador ("standard" o "controller")
+      if (soyEspectadorTv) {
+        if (partidaEnCurso) return;
+        cambiarRol("JUGADOR");
+      }
+      setViewMode(nuevoModo);
+      guardarViewMode(nuevoModo);
+    },
+    [
+      estadoSala,
+      partidaEnCurso,
+      smartTvOcupadaPorOtro,
+      soyEspectadorTv,
+      cambiarRol,
+      cambiarViewModeAcceso,
+    ],
+  );
 
   const descartarAlertaTragos = useCallback(() => {
     setAlertaTragos(null);
@@ -107,13 +169,26 @@ export const App: React.FC = () => {
 
     const sessionKey = `${estadoSala.codigoSala}:${estadoSala.miJugadorId}`;
     const yo = estadoSala.jugadores.find((j) => j.id === estadoSala.miJugadorId);
+    const rolLocal: RolCliente =
+      estadoSala.miRol ?? (esJugadorEspectadorTv(yo) ? "ESPECTADOR_TV" : "JUGADOR");
+
+    // La Smart TV espectadora jamás recibe tragos ni alertas de bebida
+    if (rolLocal === "ESPECTADOR_TV") {
+      prevSessionKeyRef.current = sessionKey;
+      prevTragosRef.current = 0;
+      prevFaseRef.current = estadoSala.fase;
+      prevDebeSacarRef.current = false;
+      prevPerdedorResueltoRef.current = false;
+      setAlertaTragos(null);
+      return;
+    }
+
     const misTragos = yo?.tragosTotales ?? 0;
     const debeSacarAhora = estadoSala.permisosCliente.debeSacarDesempate;
     const perdiDesempateAhora = Boolean(
       estadoSala.desempate?.resuelto && estadoSala.desempate.perdedorId === estadoSala.miJugadorId,
     );
 
-    // Primera instantánea de esta sala/sesión (conexión inicial o reconexión): no disparamos alerta retroactiva
     if (prevSessionKeyRef.current !== sessionKey) {
       prevSessionKeyRef.current = sessionKey;
       prevTragosRef.current = misTragos;
@@ -172,17 +247,20 @@ export const App: React.FC = () => {
         errorMensaje={errorMensaje}
         viewMode={viewMode}
         desdeUrlTv={desdeUrlTv}
-        onChangeViewMode={cambiarViewMode}
+        onChangeViewMode={cambiarViewModeAcceso}
         onCrearSala={crearSala}
         onUnirseSala={unirseSala}
       />
     );
   }
 
-  const esTv = viewMode === "tv";
-  const esController = viewMode === "controller";
+  const esTv = soyEspectadorTv || effectiveViewMode === "tv";
+  const esController = !esTv && effectiveViewMode === "controller";
 
-  const miJugador = estadoSala.jugadores.find((j) => j.id === estadoSala.miJugadorId);
+  const jugadoresActivos = estadoSala.jugadores.filter((j) => !esJugadorEspectadorTv(j));
+  const smartTvConectada =
+    estadoSala.jugadores.find((j) => esJugadorEspectadorTv(j) && j.conectado) ?? null;
+
   const cartaPiramideActual =
     estadoSala.tableroPiramide && estadoSala.tableroPiramide.indiceCartaActual >= 0
       ? (estadoSala.tableroPiramide.cartas[estadoSala.tableroPiramide.indiceCartaActual] ?? null)
@@ -202,7 +280,7 @@ export const App: React.FC = () => {
   };
 
   const sobrevivienteBarco =
-    estadoSala.jugadores.find((j) => j.id === estadoSala.tableroBarco?.jugadorEnBarcoId)?.nombre ??
+    jugadoresActivos.find((j) => j.id === estadoSala.tableroBarco?.jugadorEnBarcoId)?.nombre ??
     "El capitán";
 
   const anchoContenedor = esTv
@@ -269,12 +347,16 @@ export const App: React.FC = () => {
               </span>
             </div>
 
-            {/* Selector discreto de ViewMode + botón Salir */}
+            {/* Selector discreto: en partida bloquea/oculta Smart TV para no romper el estado */}
             <div className="flex items-center gap-1.5 sm:gap-2">
               <ViewModeSelector
-                viewMode={viewMode}
-                onChange={cambiarViewMode}
+                viewMode={effectiveViewMode}
+                onChange={cambiarViewModeEnSala}
                 variant="compact"
+                allowTv={!partidaEnCurso}
+                tvDisabled={smartTvOcupadaPorOtro}
+                tvDisabledReason="Ya hay una Smart TV activa en esta sala (máx. 1)"
+                lockedSpectatorTv={soyEspectadorTv && partidaEnCurso}
               />
 
               <button
@@ -291,14 +373,23 @@ export const App: React.FC = () => {
             </div>
           </div>
 
-          {/* Tira de tripulantes sincronizados */}
+          {/* Tira de jugadores activos sincronizados + indicador de Smart TV si está conectada */}
           <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
             {esTv && (
               <span className="inline-flex shrink-0 items-center rounded-xl border border-[#FFB703]/35 bg-[#0C1320] px-2.5 py-1 font-mono text-[11px] font-black text-[#FFD166] tabular-nums">
-                {estadoSala.jugadores.length}/10
+                {jugadoresActivos.length}/10
               </span>
             )}
-            {estadoSala.jugadores.map((j) => {
+            {smartTvConectada && !esTv && (
+              <span
+                title={`Pantalla espectadora activa: ${smartTvConectada.nombre}`}
+                className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-[#FFB703]/45 bg-[#FFB703]/12 px-2 py-1 text-[10px] font-extrabold text-[#FFD166]"
+              >
+                <Tv className="h-3 w-3 text-[#FFB703]" />
+                TV
+              </span>
+            )}
+            {jugadoresActivos.map((j) => {
               const activo = j.id === estadoSala.jugadorActivoId;
               const esYo = j.id === estadoSala.miJugadorId;
               return (
@@ -348,8 +439,10 @@ export const App: React.FC = () => {
         </div>
       </header>
 
-      {/* Alerta visual y háptica inmediata al recibir tragos (solo UI local) */}
-      <DrinkAlertBanner alerta={alertaTragos} onDismiss={descartarAlertaTragos} />
+      {/* Alerta visual y háptica inmediata al recibir tragos (solo jugadores activos, UI local) */}
+      {!soyEspectadorTv && (
+        <DrinkAlertBanner alerta={alertaTragos} onDismiss={descartarAlertaTragos} />
+      )}
 
       {/* Aviso de error de acción del servidor */}
       {errorMensaje && (
@@ -365,7 +458,7 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      {/* ZONA PRINCIPAL: tablero sincronizado adaptado a ViewMode */}
+      {/* ZONA PRINCIPAL: tablero sincronizado adaptado a rol y ViewMode */}
       <main
         className={[
           "relative z-10 mx-auto w-full flex-1 px-3.5 py-4 sm:px-5",
@@ -381,10 +474,12 @@ export const App: React.FC = () => {
             enlaceInvitacion={enlaceInvitacion}
             jugadores={estadoSala.jugadores}
             miJugadorId={estadoSala.miJugadorId}
-            esHost={Boolean(miJugador?.esHost)}
+            esHost={Boolean(miJugador?.esHost) && !soyEspectadorTv}
+            soyEspectadorTv={soyEspectadorTv}
+            smartTvOcupadaPorOtro={smartTvOcupadaPorOtro}
             permisos={estadoSala.permisosCliente}
-            viewMode={viewMode}
-            onChangeViewMode={cambiarViewMode}
+            viewMode={effectiveViewMode}
+            onChangeViewMode={cambiarViewModeEnSala}
             onIniciarPartida={iniciarPartida}
           />
         )}
@@ -394,11 +489,12 @@ export const App: React.FC = () => {
             tablero={estadoSala.tableroPiramide}
             jugadores={estadoSala.jugadores}
             miJugadorId={estadoSala.miJugadorId}
-            manoPrivada={estadoSala.miManoPrivada}
+            manoPrivada={soyEspectadorTv ? [] : estadoSala.miManoPrivada}
             tragosPendientes={estadoSala.tragosPendientesPorJugador}
             cartasRestantesMazo={estadoSala.cartasRestantesMazo}
-            puedoDestapar={Boolean(miJugador?.esHost)}
-            viewMode={viewMode}
+            puedoDestapar={Boolean(miJugador?.esHost) && !soyEspectadorTv}
+            esEspectadorTv={soyEspectadorTv}
+            viewMode={effectiveViewMode}
             onDestapar={destaparCartaPiramide}
             onRepartirTragos={repartirTragos}
           />
@@ -410,7 +506,8 @@ export const App: React.FC = () => {
             jugadores={estadoSala.jugadores}
             miJugadorId={estadoSala.miJugadorId}
             permisos={estadoSala.permisosCliente}
-            viewMode={viewMode}
+            esEspectadorTv={soyEspectadorTv}
+            viewMode={effectiveViewMode}
             onSacarCarta={sacarCartaDesempate}
             onConfirmarFin={confirmarFinDesempate}
           />
@@ -426,8 +523,9 @@ export const App: React.FC = () => {
               tablero={estadoSala.tableroBarco}
               jugadores={estadoSala.jugadores}
               cartasRestantesMazo={estadoSala.cartasRestantesMazo}
-              puedoAccionar={estadoSala.permisosCliente.puedoAccionar}
-              viewMode={viewMode}
+              puedoAccionar={!soyEspectadorTv && estadoSala.permisosCliente.puedoAccionar}
+              esEspectadorTv={soyEspectadorTv}
+              viewMode={effectiveViewMode}
               onResponder={responderBarco}
             />
           )}
@@ -473,7 +571,7 @@ export const App: React.FC = () => {
               <p className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-[#FFD166]">
                 Marcador de tragos de la ronda
               </p>
-              {[...estadoSala.jugadores]
+              {[...jugadoresActivos]
                 .sort((a, b) => b.tragosTotales - a.tragosTotales)
                 .map((j, idx) => (
                   <div
@@ -494,7 +592,7 @@ export const App: React.FC = () => {
                 ))}
             </div>
 
-            {miJugador?.esHost && (
+            {miJugador?.esHost && !soyEspectadorTv && (
               <div className="space-y-2.5 pt-1">
                 <div className="grid grid-cols-2 gap-2">
                   {([4, 5] as const).map((cantidad) => (
@@ -551,27 +649,27 @@ export const App: React.FC = () => {
             <div className="pr-1 text-left">
               <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-[0.16em] text-[#FFD166]">
                 <QrCode className="h-3 w-3" />
-                Únete en móvil
+                Sala en directo
               </span>
               <p className="mt-0.5 font-mono text-2xl font-black tracking-[0.28em] text-white">
                 {estadoSala.codigoSala}
               </p>
               <p className="text-[10px] font-semibold text-slate-400">
-                Escanea o entra con ?room={estadoSala.codigoSala}
+                Smart TV · Espectador (1/1)
               </p>
             </div>
           </aside>
         )}
       </main>
 
-      {/* ZONA INFERIOR: mano privada oculta en modo Smart TV; protagonismo total en modo Mando */}
+      {/* ZONA INFERIOR: mano privada oculta para Smart TV; protagonismo total en modo Mando */}
       {!esTv && (
         <ManoPrivadaDock
           fase={estadoSala.fase}
           manoPrivada={estadoSala.miManoPrivada}
           cartaPiramideActual={cartaPiramideActual}
           permisos={estadoSala.permisosCliente}
-          viewMode={viewMode}
+          viewMode={effectiveViewMode}
           onDescartar={descartarCartas}
         />
       )}

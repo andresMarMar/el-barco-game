@@ -1,7 +1,8 @@
 import http, { type IncomingMessage, type ServerResponse } from "node:http";
 import { WebSocketServer, WebSocket, type RawData } from "ws";
-import { RoomError, RoomManager } from "./engine/roomEngine.js";
+import { RoomError, RoomManager, normalizarRolCliente } from "./engine/roomEngine.js";
 import type {
+  CambiarRolPayload,
   CrearSalaPayload,
   DescartarCartasPayload,
   ErrorAccionPayload,
@@ -149,7 +150,8 @@ export function createBarcoServer(roomManager: RoomManager = new RoomManager()):
         switch (mensaje.tipo) {
           case "CREAR_SALA": {
             const p = mensaje.payload as CrearSalaPayload;
-            const sesion: SesionSalaPayload = roomManager.crearSala(p?.nombreHost ?? "");
+            const rol = normalizarRolCliente(p?.rol, p?.esEspectadorTv);
+            const sesion: SesionSalaPayload = roomManager.crearSala(p?.nombreHost ?? "", rol);
             registrarSocket(sesion.codigoSala, sesion.jugadorId, conn);
             enviarMensaje(ws, "SALA_CREADA", sesion);
             difundirEstadoSala(sesion.codigoSala);
@@ -158,13 +160,24 @@ export function createBarcoServer(roomManager: RoomManager = new RoomManager()):
 
           case "UNIRSE_SALA": {
             const p = mensaje.payload as UnirseSalaPayload;
+            const rol = normalizarRolCliente(p?.rol, p?.esEspectadorTv);
             const sesion: SesionSalaPayload = roomManager.unirseSala(
               p?.codigoSala ?? "",
               p?.nombreJugador ?? "",
+              rol,
             );
             registrarSocket(sesion.codigoSala, sesion.jugadorId, conn);
             enviarMensaje(ws, "UNIDO_A_SALA", sesion);
             difundirEstadoSala(sesion.codigoSala);
+            break;
+          }
+
+          case "CAMBIAR_ROL": {
+            const { codigoSala, jugadorId } = exigirSesion(conn);
+            const p = mensaje.payload as CambiarRolPayload;
+            const rol = normalizarRolCliente(p?.rol);
+            roomManager.cambiarRol(codigoSala, jugadorId, rol);
+            difundirEstadoSala(codigoSala);
             break;
           }
 

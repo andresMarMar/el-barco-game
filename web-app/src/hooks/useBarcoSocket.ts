@@ -3,6 +3,7 @@ import type {
   ErrorAccionPayload,
   EstadoSalaPayload,
   Palo,
+  RolCliente,
   SesionSalaPayload,
 } from "../types/protocol";
 import { leerCodigoSalaDeUrl } from "../utils/haptics";
@@ -245,15 +246,23 @@ export function useBarcoSocket() {
   }, [abrirSocket, limpiarTimer]);
 
   const crearSala = useCallback(
-    (wsUrl: string, nombreHost: string) => {
+    (wsUrl: string, nombreHost: string, rol: RolCliente = "JUGADOR") => {
       desconexionManualRef.current = false;
       intentosRef.current = 0;
       colaPendientesRef.current = [];
-      nombreRef.current = nombreHost.trim();
+      const nombreLimpio = nombreHost.trim() || (rol === "ESPECTADOR_TV" ? "Smart TV" : "");
+      nombreRef.current = nombreLimpio;
       sesionRef.current = null;
       borrarSesion();
       colaPendientesRef.current.push(
-        JSON.stringify({ tipo: "CREAR_SALA", payload: { nombreHost: nombreHost.trim() } }),
+        JSON.stringify({
+          tipo: "CREAR_SALA",
+          payload: {
+            nombreHost: nombreLimpio,
+            rol,
+            esEspectadorTv: rol === "ESPECTADOR_TV",
+          },
+        }),
       );
       abrirSocket(wsUrl.trim(), false);
     },
@@ -261,11 +270,12 @@ export function useBarcoSocket() {
   );
 
   const unirseSala = useCallback(
-    (wsUrl: string, codigoSala: string, nombreJugador: string) => {
+    (wsUrl: string, codigoSala: string, nombreJugador: string, rol: RolCliente = "JUGADOR") => {
       desconexionManualRef.current = false;
       intentosRef.current = 0;
       colaPendientesRef.current = [];
-      nombreRef.current = nombreJugador.trim();
+      const nombreLimpio = nombreJugador.trim() || (rol === "ESPECTADOR_TV" ? "Smart TV" : "");
+      nombreRef.current = nombreLimpio;
       sesionRef.current = null;
       borrarSesion();
       colaPendientesRef.current.push(
@@ -273,13 +283,20 @@ export function useBarcoSocket() {
           tipo: "UNIRSE_SALA",
           payload: {
             codigoSala: codigoSala.trim().toUpperCase(),
-            nombreJugador: nombreJugador.trim(),
+            nombreJugador: nombreLimpio,
+            rol,
+            esEspectadorTv: rol === "ESPECTADOR_TV",
           },
         }),
       );
       abrirSocket(wsUrl.trim(), false);
     },
     [abrirSocket],
+  );
+
+  const cambiarRol = useCallback(
+    (rol: RolCliente) => enviar("CAMBIAR_ROL", { rol }),
+    [enviar],
   );
 
   const salirSala = useCallback(() => {
@@ -344,6 +361,7 @@ export function useBarcoSocket() {
     errorMensaje,
     crearSala,
     unirseSala,
+    cambiarRol,
     salirSala,
     iniciarPartida,
     destaparCartaPiramide,
