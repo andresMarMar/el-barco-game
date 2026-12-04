@@ -14,23 +14,38 @@ import {
 import { QRCodeSVG } from "qrcode.react";
 import { AccesoSalaModal } from "./components/AccesoSalaModal";
 import { ArenaDesempate } from "./components/ArenaDesempate";
+import { AudioControls } from "./components/AudioControls";
 import { BarcoTrialBoard } from "./components/BarcoTrialBoard";
 import { ComoJugarModal } from "./components/ComoJugarModal";
 import { DrinkAlertBanner, type DrinkAlertState } from "./components/DrinkAlertBanner";
 import { LobbyView } from "./components/LobbyView";
 import { ManoPrivadaDock } from "./components/ManoPrivadaDock";
+import { PartyMilestoneToast, type PartyMilestoneState } from "./components/PartyMilestoneToast";
 import { PiramideBoard } from "./components/PiramideBoard";
 import { PlayerStatsBoard } from "./components/PlayerStatsBoard";
 import { PulsingDrinkBadge } from "./components/PulsingDrinkBadge";
 import { SpanishCard } from "./components/SpanishCard";
 import { ViewModeSelector } from "./components/ViewModeSelector";
+import {
+  obtenerFrasePorCategoria,
+  type CategoriaFraseFiesta,
+} from "./data/partyQuotes";
 import { useBarcoSocket } from "./hooks/useBarcoSocket";
 import {
   esJugadorEspectadorTv,
   type FaseSala,
   type RolCliente,
 } from "./types/protocol";
+import {
+  VOLUMEN_AUDIO_POR_DEFECTO,
+  audioAmbienteTaberna,
+  guardarAudioSilenciado,
+  guardarVolumenAudio,
+  leerAudioSilenciadoGuardado,
+  leerVolumenAudioGuardado,
+} from "./utils/audioAmbiente";
 import { HAPTIC, construirEnlaceInvitacion, vibrarSeguro } from "./utils/haptics";
+import { detenerNarracionVoz, hablarFraseTaberna } from "./utils/narradorVoz";
 import {
   guardarViewMode,
   resolverViewModeInicial,
@@ -83,7 +98,12 @@ export const App: React.FC = () => {
   const [copiado, setCopiado] = useState(false);
   const [cartasNuevaRonda, setCartasNuevaRonda] = useState<4 | 5>(4);
   const [alertaTragos, setAlertaTragos] = useState<DrinkAlertState | null>(null);
+  const [hitoFiesta, setHitoFiesta] = useState<PartyMilestoneState | null>(null);
   const [ayudaAbierta, setAyudaAbierta] = useState(false);
+  const [audioSilenciado, setAudioSilenciado] = useState<boolean>(() =>
+    leerAudioSilenciadoGuardado(),
+  );
+  const [audioVolumen, setAudioVolumen] = useState<number>(() => leerVolumenAudioGuardado());
 
   const abrirAyuda = useCallback(() => {
     setAyudaAbierta(true);
@@ -93,16 +113,117 @@ export const App: React.FC = () => {
     setAyudaAbierta(false);
   }, []);
 
+  const descartarHitoFiesta = useCallback(() => {
+    setHitoFiesta(null);
+  }, []);
+
+  const toggleAudioSilenciado = useCallback(() => {
+    setAudioSilenciado((prev) => {
+      const siguiente = !prev;
+      guardarAudioSilenciado(siguiente);
+      if (siguiente) {
+        detenerNarracionVoz();
+        audioAmbienteTaberna.atenuarPorVoz(false);
+      } else {
+        if (audioVolumen <= 0) {
+          setAudioVolumen(VOLUMEN_AUDIO_POR_DEFECTO);
+          guardarVolumenAudio(VOLUMEN_AUDIO_POR_DEFECTO);
+        }
+        audioAmbienteTaberna.desbloquearPorInteraccion();
+      }
+      return siguiente;
+    });
+  }, [audioVolumen]);
+
+  const cambiarVolumenAudio = useCallback((nuevoVolumen: number) => {
+    const clamped = Math.max(0, Math.min(1, nuevoVolumen));
+    setAudioVolumen(clamped);
+    guardarVolumenAudio(clamped);
+    if (clamped <= 0) {
+      detenerNarracionVoz();
+      audioAmbienteTaberna.atenuarPorVoz(false);
+      return;
+    }
+    setAudioSilenciado((prev) => {
+      if (prev) {
+        guardarAudioSilenciado(false);
+      }
+      return false;
+    });
+    audioAmbienteTaberna.desbloquearPorInteraccion();
+  }, []);
+
   const miJugador = estadoSala?.jugadores.find((j) => j.id === estadoSala.miJugadorId) ?? null;
   const miRol: RolCliente =
     estadoSala?.miRol ?? (esJugadorEspectadorTv(miJugador) ? "ESPECTADOR_TV" : "JUGADOR");
   const soyEspectadorTv = Boolean(estadoSala && miRol === "ESPECTADOR_TV");
+  const soyHostActivo = Boolean(miJugador?.esHost && !soyEspectadorTv);
   const partidaEnCurso = Boolean(estadoSala && estadoSala.fase !== "SIN_INICIAR");
+  const haySmartTvEnSala = Boolean(
+    estadoSala &&
+      (estadoSala.smartTvOcupada ||
+        estadoSala.jugadores.some((j) => esJugadorEspectadorTv(j) && j.conectado)),
+  );
   const smartTvOcupadaPorOtro = Boolean(
     estadoSala?.smartTvOcupada &&
       estadoSala.smartTvId &&
       estadoSala.smartTvId !== estadoSala.miJugadorId,
   );
+
+  // Enrutamiento condicional estricto de música, voz TTS y toast festivo:
+  // - Con Smart TV conectada: solo la Smart TV reproduce música, narra TTS y muestra toast festivo.
+  // - Sin Smart TV (solo móviles): música en todos los móviles, TTS solo en host, toast en todos los móviles.
+  const puedeSonarMusica = Boolean(estadoSala) && (haySmartTvEnSala ? soyEspectadorTv : true);
+  const puedeHablarVoz = Boolean(estadoSala) && (haySmartTvEnSala ? soyEspectadorTv : soyHostActivo);
+  const puedeMostrarToastFiesta =
+    Boolean(estadoSala) && (haySmartTvEnSala ? soyEspectadorTv : true);
+  const audioCentralizadoEnTv = Boolean(estadoSala) && haySmartTvEnSala && !soyEspectadorTv;
+
+  const routingAudioRef = useRef({
+    puedeHablarVoz,
+    puedeMostrarToastFiesta,
+    audioSilenciado,
+    audioVolumen,
+  });
+  routingAudioRef.current = {
+    puedeHablarVoz,
+    puedeMostrarToastFiesta,
+    audioSilenciado,
+    audioVolumen,
+  };
+
+  // Cumplimiento estricto de autoplay: desbloquea Web Audio en la primera interacción del usuario
+  useEffect(() => {
+    const desbloquear = () => {
+      audioAmbienteTaberna.desbloquearPorInteraccion();
+    };
+    window.addEventListener("pointerdown", desbloquear, { passive: true });
+    window.addEventListener("keydown", desbloquear, { passive: true });
+    window.addEventListener("touchstart", desbloquear, { passive: true });
+    return () => {
+      window.removeEventListener("pointerdown", desbloquear);
+      window.removeEventListener("keydown", desbloquear);
+      window.removeEventListener("touchstart", desbloquear);
+      detenerNarracionVoz();
+      audioAmbienteTaberna.detenerCompletamente();
+    };
+  }, []);
+
+  // Sincroniza el motor de música ambiental con el enrutamiento Smart TV y controles de usuario
+  useEffect(() => {
+    audioAmbienteTaberna.configurarEstado({
+      permitido: puedeSonarMusica,
+      silenciado: audioSilenciado,
+      volumen: audioVolumen,
+    });
+    if (!puedeHablarVoz || audioSilenciado || audioVolumen <= 0) {
+      detenerNarracionVoz();
+      audioAmbienteTaberna.atenuarPorVoz(false);
+    }
+    if (!puedeMostrarToastFiesta) {
+      setHitoFiesta(null);
+    }
+  }, [puedeSonarMusica, puedeHablarVoz, puedeMostrarToastFiesta, audioSilenciado, audioVolumen]);
 
   // El modo de vista efectivo en sala siempre respeta el rol autoritativo del servidor
   const effectiveViewMode: ViewMode = !estadoSala
@@ -164,6 +285,146 @@ export const App: React.FC = () => {
   const prevDebeSacarRef = useRef<boolean>(false);
   const prevPerdedorResueltoRef = useRef<boolean>(false);
   const seqAlertaRef = useRef<number>(0);
+
+  const prevHitoSessionRef = useRef<string | null>(null);
+  const prevTragosPorJugadorRef = useRef<Record<string, number>>({});
+  const prevJugadorEnBarcoRef = useRef<string | null>(null);
+  const seqHitoRef = useRef<number>(0);
+
+  // Detección reactiva de hitos festivos de la sala (excluyendo siempre Smart TV) -> Toast + TTS
+  useEffect(() => {
+    if (!estadoSala) {
+      prevHitoSessionRef.current = null;
+      prevTragosPorJugadorRef.current = {};
+      prevJugadorEnBarcoRef.current = null;
+      setHitoFiesta(null);
+      detenerNarracionVoz();
+      audioAmbienteTaberna.atenuarPorVoz(false);
+      return;
+    }
+
+    const sessionKey = `${estadoSala.codigoSala}:${estadoSala.miJugadorId}`;
+    const activos = estadoSala.jugadores.filter((j) => !esJugadorEspectadorTv(j));
+    const mapaActual: Record<string, number> = Object.fromEntries(
+      activos.map((j) => [j.id, j.tragosTotales]),
+    );
+    const actualEnBarcoId = estadoSala.tableroBarco?.jugadorEnBarcoId ?? null;
+
+    if (prevHitoSessionRef.current !== sessionKey) {
+      prevHitoSessionRef.current = sessionKey;
+      prevTragosPorJugadorRef.current = mapaActual;
+      prevJugadorEnBarcoRef.current = actualEnBarcoId;
+      setHitoFiesta(null);
+      return;
+    }
+
+    if (estadoSala.fase === "SIN_INICIAR") {
+      prevTragosPorJugadorRef.current = mapaActual;
+      prevJugadorEnBarcoRef.current = null;
+      setHitoFiesta(null);
+      return;
+    }
+
+    let eventoElegido: {
+      prioridad: number;
+      categoria: CategoriaFraseFiesta;
+      jugador: string;
+      cantidad?: number;
+    } | null = null;
+
+    // Prioridad máxima: entrada de un jugador activo a El Barco / Las 4 Pruebas
+    if (
+      estadoSala.fase === "BARCO_PASO_1_PAR_IMPAR" &&
+      actualEnBarcoId &&
+      actualEnBarcoId !== prevJugadorEnBarcoRef.current
+    ) {
+      const jugadorBarco = activos.find((j) => j.id === actualEnBarcoId);
+      if (jugadorBarco) {
+        eventoElegido = {
+          prioridad: 5,
+          categoria: "entrada_barco",
+          jugador: jugadorBarco.nombre,
+        };
+      }
+    }
+
+    // Si no hubo entrada a El Barco, evaluamos incrementos de tragos en jugadores activos
+    if (!eventoElegido) {
+      for (const j of activos) {
+        const previo = prevTragosPorJugadorRef.current[j.id] ?? 0;
+        const delta = j.tragosTotales - previo;
+        if (delta <= 0) continue;
+
+        let categoria: CategoriaFraseFiesta;
+        let prioridad: number;
+
+        if (
+          j.tragosTotales >= 10 &&
+          (previo < 10 || Math.floor(j.tragosTotales / 10) > Math.floor(previo / 10))
+        ) {
+          categoria = "hito_10";
+          prioridad = 4;
+        } else if (previo < 5 && j.tragosTotales >= 5) {
+          categoria = "hito_5";
+          prioridad = 3;
+        } else if (delta >= 2) {
+          categoria = "trago_multiple";
+          prioridad = 2;
+        } else {
+          categoria = "trago_individual";
+          prioridad = 1;
+        }
+
+        if (
+          !eventoElegido ||
+          prioridad > eventoElegido.prioridad ||
+          (prioridad === eventoElegido.prioridad && delta > (eventoElegido.cantidad ?? 0))
+        ) {
+          eventoElegido = {
+            prioridad,
+            categoria,
+            jugador: j.nombre,
+            cantidad: delta,
+          };
+        }
+      }
+    }
+
+    prevTragosPorJugadorRef.current = mapaActual;
+    prevJugadorEnBarcoRef.current = actualEnBarcoId;
+
+    if (!eventoElegido) return;
+
+    const routing = routingAudioRef.current;
+    if (!routing.puedeMostrarToastFiesta && !routing.puedeHablarVoz) return;
+
+    const frase = obtenerFrasePorCategoria(
+      eventoElegido.categoria,
+      eventoElegido.jugador,
+      eventoElegido.cantidad,
+    );
+    if (!frase) return;
+
+    if (routing.puedeMostrarToastFiesta) {
+      seqHitoRef.current += 1;
+      setHitoFiesta({
+        id: seqHitoRef.current,
+        categoria: eventoElegido.categoria,
+        jugador: eventoElegido.jugador,
+        frase,
+        cantidad: eventoElegido.cantidad,
+      });
+    }
+
+    if (routing.puedeHablarVoz && !routing.audioSilenciado && routing.audioVolumen > 0) {
+      hablarFraseTaberna(frase, {
+        silenciado: routing.audioSilenciado,
+        volumen: routing.audioVolumen,
+        onStart: () => audioAmbienteTaberna.atenuarPorVoz(true),
+        onEnd: () => audioAmbienteTaberna.atenuarPorVoz(false),
+      });
+    }
+  }, [estadoSala]);
 
   // Detección reactiva de tragos recibidos + acumulación en alerta y feedback háptico seguro
   useEffect(() => {
@@ -391,7 +652,7 @@ export const App: React.FC = () => {
               </span>
             </div>
 
-            {/* Selector discreto + botón de ayuda rápido + botón Salir */}
+            {/* Selector discreto + audio ambiental/voz + ayuda rápida + botón Salir */}
             <div className="flex items-center gap-1.5 sm:gap-2">
               <ViewModeSelector
                 viewMode={effectiveViewMode}
@@ -401,6 +662,15 @@ export const App: React.FC = () => {
                 tvDisabled={smartTvOcupadaPorOtro}
                 tvDisabledReason="Ya hay una Smart TV activa en esta sala (máx. 1)"
                 lockedSpectatorTv={soyEspectadorTv && partidaEnCurso}
+              />
+
+              <AudioControls
+                audioCentralizadoEnTv={audioCentralizadoEnTv}
+                esNarradorActivo={puedeHablarVoz}
+                silenciado={audioSilenciado}
+                volumen={audioVolumen}
+                onToggleMute={toggleAudioSilenciado}
+                onChangeVolumen={cambiarVolumenAudio}
               />
 
               <button
@@ -448,6 +718,16 @@ export const App: React.FC = () => {
       {/* Alerta visual y háptica inmediata al recibir tragos (solo jugadores activos, UI local) */}
       {!soyEspectadorTv && (
         <DrinkAlertBanner alerta={alertaTragos} onDismiss={descartarAlertaTragos} />
+      )}
+
+      {/* Toast festivo de hitos y frases cómicas (solo en Smart TV si hay TV; o en todos los móviles si no hay TV) */}
+      {puedeMostrarToastFiesta && (
+        <PartyMilestoneToast
+          hito={hitoFiesta}
+          esTv={esTv}
+          desplazarAbajo={Boolean(!soyEspectadorTv && alertaTragos)}
+          onDismiss={descartarHitoFiesta}
+        />
       )}
 
       {/* Aviso de error de acción del servidor */}
