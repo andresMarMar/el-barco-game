@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Anchor,
   BookOpen,
@@ -21,6 +21,7 @@ import {
 import { PALOS_ORDEN, calcularInfoMultimazo } from "../utils/barajaEspanola";
 import { HAPTIC, vibrarSeguro } from "../utils/haptics";
 import type { ViewMode } from "../utils/viewMode";
+import { AdBannerSlot } from "./ads/AdBannerSlot";
 import { SuitGlyph } from "./SpanishCard";
 import { ViewModeSelector } from "./ViewModeSelector";
 
@@ -58,6 +59,20 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   const [cartasPorJugador, setCartasPorJugador] = useState<4 | 5>(4);
   const [codigoCopiado, setCodigoCopiado] = useState(false);
   const [enlaceCopiado, setEnlaceCopiado] = useState(false);
+  const [esPantallaGrande, setEsPantallaGrande] = useState<boolean>(() =>
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia("(min-width: 768px)").matches
+      : false,
+  );
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const mql = window.matchMedia("(min-width: 768px)");
+    const onChange = (e: MediaQueryListEvent) => setEsPantallaGrande(e.matches);
+    setEsPantallaGrande(mql.matches);
+    mql.addEventListener?.("change", onChange);
+    return () => mql.removeEventListener?.("change", onChange);
+  }, []);
 
   const jugadoresActivos = jugadores.filter((j) => !esJugadorEspectadorTv(j));
   const espectadorTv = jugadores.find((j) => esJugadorEspectadorTv(j) && j.conectado) ?? null;
@@ -481,6 +496,11 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
           </div>
         )}
       </div>
+      {/* Slot publicitario inferior no invasivo (solo en Lobby; nunca en juego activo) */}
+      <AdBannerSlot
+        slotType={esPantallaGrande ? "leaderboard" : "banner-mobile"}
+        className="pt-1"
+      />
     </div>
   );
 };

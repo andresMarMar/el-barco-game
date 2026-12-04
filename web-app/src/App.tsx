@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { AccesoSalaModal } from "./components/AccesoSalaModal";
+import { AdBannerSlot } from "./components/ads/AdBannerSlot";
 import { ArenaDesempate } from "./components/ArenaDesempate";
 import { AudioControls } from "./components/AudioControls";
 import { BarcoTrialBoard } from "./components/BarcoTrialBoard";
@@ -828,7 +829,7 @@ export const App: React.FC = () => {
               <section
                 className={[
                   "tavern-panel animate-subtle-rise mx-auto space-y-5 rounded-3xl border border-[#06D6A0]/60 p-5 text-center sm:p-7",
-                  esTv ? "max-w-3xl lg:p-10" : "max-w-xl",
+                  esTv ? "max-w-4xl lg:p-9" : "max-w-3xl",
                 ].join(" ")}
               >
                 <div className="flex flex-col items-center">
@@ -861,67 +862,74 @@ export const App: React.FC = () => {
                   </div>
                 )}
 
-                <div className="tavern-panel-deep space-y-2 rounded-2xl border border-[#23324D] p-4 text-left">
-                  <p className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-[#FFD166]">
-                    Marcador de tragos de la ronda
-                  </p>
-                  {[...jugadoresActivos]
-                    .sort((a, b) => b.tragosTotales - a.tragosTotales)
-                    .map((j, idx) => (
-                      <div
-                        key={j.id}
-                        className="flex items-center justify-between gap-2 rounded-xl border border-[#1E2C45] bg-[#0C1320]/85 px-3 py-2 text-sm font-bold"
-                      >
-                        <span className="flex min-w-0 items-center gap-2 text-white">
-                          <span className="font-mono text-xs font-black text-slate-400">
-                            #{idx + 1}
-                          </span>
-                          <span className="truncate">
-                            {j.nombre}
-                            {j.id === estadoSala.miJugadorId && !esTv ? " (Tú)" : ""}
-                          </span>
-                        </span>
-                        <PulsingDrinkBadge drinkCount={j.tragosTotales} compact={!esTv} />
-                      </div>
-                    ))}
-                </div>
-
-                {miJugador?.esHost && !soyEspectadorTv && (
-                  <div className="space-y-2.5 pt-1">
-                    <div className="grid grid-cols-2 gap-2">
-                      {([4, 5] as const).map((cantidad) => (
-                        <button
-                          key={cantidad}
-                          type="button"
-                          onClick={() => {
-                            vibrarSeguro(HAPTIC.tap);
-                            setCartasNuevaRonda(cantidad);
-                          }}
-                          className={[
-                            "min-h-[40px] rounded-xl border text-xs font-extrabold transition",
-                            cartasNuevaRonda === cantidad
-                              ? "border-[#FFB703] bg-[#FFB703]/15 text-[#FFD166]"
-                              : "border-[#283956] bg-[#0B1220] text-slate-400",
-                          ].join(" ")}
-                        >
-                          {cantidad} cartas / mano
-                        </button>
-                      ))}
+                <div className="grid grid-cols-1 items-center gap-5 md:grid-cols-[minmax(0,1fr)_300px]">
+                  <div className="space-y-4">
+                    <div className="tavern-panel-deep space-y-2 rounded-2xl border border-[#23324D] p-4 text-left">
+                      <p className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-[#FFD166]">
+                        Marcador de tragos de la ronda
+                      </p>
+                      {[...jugadoresActivos]
+                        .sort((a, b) => b.tragosTotales - a.tragosTotales)
+                        .map((j, idx) => (
+                          <div
+                            key={j.id}
+                            className="flex items-center justify-between gap-2 rounded-xl border border-[#1E2C45] bg-[#0C1320]/85 px-3 py-2 text-sm font-bold"
+                          >
+                            <span className="flex min-w-0 items-center gap-2 text-white">
+                              <span className="font-mono text-xs font-black text-slate-400">
+                                #{idx + 1}
+                              </span>
+                              <span className="truncate">
+                                {j.nombre}
+                                {j.id === estadoSala.miJugadorId && !esTv ? " (Tú)" : ""}
+                              </span>
+                            </span>
+                            <PulsingDrinkBadge drinkCount={j.tragosTotales} compact={!esTv} />
+                          </div>
+                        ))}
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        vibrarSeguro(HAPTIC.success);
-                        iniciarPartida(cartasNuevaRonda);
-                      }}
-                      className="flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#FFD166] via-[#FFB703] to-[#E59A00] py-3.5 text-sm font-black uppercase tracking-[0.14em] text-[#070B13] shadow-lg transition-transform active:scale-[0.98]"
-                    >
-                      <Anchor className="h-4 w-4" />
-                      Jugar otra ronda ({cartasNuevaRonda} cartas)
-                    </button>
+                    {miJugador?.esHost && !soyEspectadorTv && (
+                      <div className="space-y-2.5">
+                        <div className="grid grid-cols-2 gap-2">
+                          {([4, 5] as const).map((cantidad) => (
+                            <button
+                              key={cantidad}
+                              type="button"
+                              onClick={() => {
+                                vibrarSeguro(HAPTIC.tap);
+                                setCartasNuevaRonda(cantidad);
+                              }}
+                              className={[
+                                "min-h-[40px] rounded-xl border text-xs font-extrabold transition",
+                                cartasNuevaRonda === cantidad
+                                  ? "border-[#FFB703] bg-[#FFB703]/15 text-[#FFD166]"
+                                  : "border-[#283956] bg-[#0B1220] text-slate-400",
+                              ].join(" ")}
+                            >
+                              {cantidad} cartas / mano
+                            </button>
+                          ))}
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            vibrarSeguro(HAPTIC.success);
+                            iniciarPartida(cartasNuevaRonda);
+                          }}
+                          className="flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#FFD166] via-[#FFB703] to-[#E59A00] py-3.5 text-sm font-black uppercase tracking-[0.14em] text-[#070B13] shadow-lg transition-transform active:scale-[0.98]"
+                        >
+                          <Anchor className="h-4 w-4" />
+                          Jugar otra ronda ({cartasNuevaRonda} cartas)
+                        </button>
+                      </div>
+                    )}
                   </div>
-                )}
+
+                  {/* Slot publicitario 300x250 centrado en pantalla de resumen final */}
+                  <AdBannerSlot slotType="rectangle" className="mx-auto" />
+                </div>
               </section>
             )}
 
