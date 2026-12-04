@@ -3,6 +3,7 @@ import {
   Anchor,
   Check,
   Copy,
+  HelpCircle,
   LogOut,
   QrCode,
   RefreshCw,
@@ -14,6 +15,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { AccesoSalaModal } from "./components/AccesoSalaModal";
 import { ArenaDesempate } from "./components/ArenaDesempate";
 import { BarcoTrialBoard } from "./components/BarcoTrialBoard";
+import { ComoJugarModal } from "./components/ComoJugarModal";
 import { DrinkAlertBanner, type DrinkAlertState } from "./components/DrinkAlertBanner";
 import { LobbyView } from "./components/LobbyView";
 import { ManoPrivadaDock } from "./components/ManoPrivadaDock";
@@ -81,6 +83,15 @@ export const App: React.FC = () => {
   const [copiado, setCopiado] = useState(false);
   const [cartasNuevaRonda, setCartasNuevaRonda] = useState<4 | 5>(4);
   const [alertaTragos, setAlertaTragos] = useState<DrinkAlertState | null>(null);
+  const [ayudaAbierta, setAyudaAbierta] = useState(false);
+
+  const abrirAyuda = useCallback(() => {
+    setAyudaAbierta(true);
+  }, []);
+
+  const cerrarAyuda = useCallback(() => {
+    setAyudaAbierta(false);
+  }, []);
 
   const miJugador = estadoSala?.jugadores.find((j) => j.id === estadoSala.miJugadorId) ?? null;
   const miRol: RolCliente =
@@ -241,15 +252,19 @@ export const App: React.FC = () => {
 
   if (!estadoSala) {
     return (
-      <AccesoSalaModal
-        estadoConexion={estadoConexion}
-        errorMensaje={errorMensaje}
-        viewMode={viewMode}
-        desdeUrlTv={desdeUrlTv}
-        onChangeViewMode={cambiarViewModeAcceso}
-        onCrearSala={crearSala}
-        onUnirseSala={unirseSala}
-      />
+      <>
+        <AccesoSalaModal
+          estadoConexion={estadoConexion}
+          errorMensaje={errorMensaje}
+          viewMode={viewMode}
+          desdeUrlTv={desdeUrlTv}
+          onChangeViewMode={cambiarViewModeAcceso}
+          onAbrirAyuda={abrirAyuda}
+          onCrearSala={crearSala}
+          onUnirseSala={unirseSala}
+        />
+        <ComoJugarModal abierto={ayudaAbierta} onCerrar={cerrarAyuda} />
+      </>
     );
   }
 
@@ -376,7 +391,7 @@ export const App: React.FC = () => {
               </span>
             </div>
 
-            {/* Selector discreto: en partida bloquea/oculta Smart TV para no romper el estado */}
+            {/* Selector discreto + botón de ayuda rápido + botón Salir */}
             <div className="flex items-center gap-1.5 sm:gap-2">
               <ViewModeSelector
                 viewMode={effectiveViewMode}
@@ -387,6 +402,19 @@ export const App: React.FC = () => {
                 tvDisabledReason="Ya hay una Smart TV activa en esta sala (máx. 1)"
                 lockedSpectatorTv={soyEspectadorTv && partidaEnCurso}
               />
+
+              <button
+                type="button"
+                onClick={() => {
+                  vibrarSeguro(HAPTIC.tap);
+                  abrirAyuda();
+                }}
+                aria-label="¿Cómo se juega?"
+                title="¿Cómo se juega?"
+                className="inline-flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-xl border border-[#FFB703]/40 bg-[#0D1626] text-[#FFD166] transition hover:border-[#FFD166] hover:text-white active:scale-95"
+              >
+                <HelpCircle className="h-4 w-4" />
+              </button>
 
               <button
                 type="button"
@@ -465,6 +493,7 @@ export const App: React.FC = () => {
                 permisos={estadoSala.permisosCliente}
                 viewMode={effectiveViewMode}
                 onChangeViewMode={cambiarViewModeEnSala}
+                onAbrirAyuda={abrirAyuda}
                 onIniciarPartida={iniciarPartida}
               />
             )}
@@ -652,6 +681,9 @@ export const App: React.FC = () => {
           onDescartar={descartarCartas}
         />
       )}
+
+      {/* Modal guía rápida "¿Cómo se juega?" */}
+      <ComoJugarModal abierto={ayudaAbierta} onCerrar={cerrarAyuda} />
     </div>
   );
 };

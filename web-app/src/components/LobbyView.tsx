@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import {
   Anchor,
+  BookOpen,
   Check,
   Copy,
   Crown,
@@ -34,6 +35,7 @@ interface LobbyViewProps {
   permisos: PermisosClienteDto;
   viewMode: ViewMode;
   onChangeViewMode: (mode: ViewMode) => void;
+  onAbrirAyuda: () => void;
   onIniciarPartida: (cartasPorJugador: number) => void;
 }
 
@@ -50,6 +52,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   permisos,
   viewMode,
   onChangeViewMode,
+  onAbrirAyuda,
   onIniciarPartida,
 }) => {
   const [cartasPorJugador, setCartasPorJugador] = useState<4 | 5>(4);
@@ -217,6 +220,18 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
               )}
             </div>
           </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              vibrarSeguro(HAPTIC.tap);
+              onAbrirAyuda();
+            }}
+            className="mt-3 inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-[#FFB703]/45 bg-[#0C1320]/90 px-3.5 py-1.5 text-xs font-extrabold text-[#FFD166] transition hover:border-[#FFD166] active:scale-95"
+          >
+            <BookOpen className="h-3.5 w-3.5 text-[#FFB703]" />
+            ¿Cómo se juega?
+          </button>
         </section>
 
         {/* Columna derecha: Jugadores activos (hasta 10) + Smart TV + Multimazo + Selector */}

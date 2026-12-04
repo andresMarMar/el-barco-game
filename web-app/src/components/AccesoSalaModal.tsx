@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import {
   Anchor,
+  BookOpen,
   Compass,
   Gamepad2,
   QrCode,
@@ -24,6 +25,7 @@ interface AccesoSalaModalProps {
   viewMode: ViewMode;
   desdeUrlTv: boolean;
   onChangeViewMode: (mode: ViewMode) => void;
+  onAbrirAyuda: () => void;
   onCrearSala: (wsUrl: string, nombreHost: string, rol: RolCliente) => void;
   onUnirseSala: (
     wsUrl: string,
@@ -46,6 +48,7 @@ export const AccesoSalaModal: React.FC<AccesoSalaModalProps> = ({
   viewMode,
   desdeUrlTv,
   onChangeViewMode,
+  onAbrirAyuda,
   onCrearSala,
   onUnirseSala,
 }) => {
@@ -120,6 +123,18 @@ export const AccesoSalaModal: React.FC<AccesoSalaModalProps> = ({
             <span className="font-bold text-[#FFD166]">10 tripulantes</span> con multimazo
             automático.
           </p>
+
+          <button
+            type="button"
+            onClick={() => {
+              vibrarSeguro(HAPTIC.tap);
+              onAbrirAyuda();
+            }}
+            className="mt-3 inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-[#FFB703]/45 bg-[#0C1320]/90 px-3.5 py-1.5 text-xs font-extrabold text-[#FFD166] shadow transition hover:border-[#FFD166] hover:bg-[#131E32] active:scale-95"
+          >
+            <BookOpen className="h-3.5 w-3.5 text-[#FFB703]" />
+            ¿Cómo se juega?
+          </button>
 
           <div className="mt-4 hidden items-center gap-2 lg:flex">
             {(["OROS", "COPAS", "ESPADAS", "BASTOS"] as const).map((palo) => (
