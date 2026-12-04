@@ -8,6 +8,7 @@ import {
   Layers,
   Link2,
   QrCode,
+  Scale,
   Share2,
   Tv,
   Users,
@@ -37,6 +38,7 @@ interface LobbyViewProps {
   viewMode: ViewMode;
   onChangeViewMode: (mode: ViewMode) => void;
   onAbrirAyuda: () => void;
+  onAbrirLegal: () => void;
   onIniciarPartida: (cartasPorJugador: number) => void;
 }
 
@@ -54,6 +56,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   viewMode,
   onChangeViewMode,
   onAbrirAyuda,
+  onAbrirLegal,
   onIniciarPartida,
 }) => {
   const [cartasPorJugador, setCartasPorJugador] = useState<4 | 5>(4);
@@ -501,6 +504,21 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
         slotType={esPantallaGrande ? "leaderboard" : "banner-mobile"}
         className="pt-1"
       />
+
+      {/* Acceso discreto a información legal sin saturar la vista */}
+      <div className="flex justify-center pt-0.5">
+        <button
+          type="button"
+          onClick={() => {
+            vibrarSeguro(HAPTIC.tap);
+            onAbrirLegal();
+          }}
+          className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-semibold text-slate-400 underline decoration-slate-500/45 underline-offset-4 transition hover:text-[#FFD166] hover:decoration-[#FFB703]"
+        >
+          <Scale className="h-3 w-3" />
+          Aviso legal, Privacidad y Cookies
+        </button>
+      </div>
     </div>
   );
 };

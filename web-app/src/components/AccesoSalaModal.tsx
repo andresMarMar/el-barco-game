@@ -5,6 +5,7 @@ import {
   Compass,
   Gamepad2,
   QrCode,
+  Scale,
   Settings2,
   Smartphone,
   Sparkles,
@@ -26,6 +27,7 @@ interface AccesoSalaModalProps {
   desdeUrlTv: boolean;
   onChangeViewMode: (mode: ViewMode) => void;
   onAbrirAyuda: () => void;
+  onAbrirLegal: () => void;
   onCrearSala: (wsUrl: string, nombreHost: string, rol: RolCliente) => void;
   onUnirseSala: (
     wsUrl: string,
@@ -49,6 +51,7 @@ export const AccesoSalaModal: React.FC<AccesoSalaModalProps> = ({
   desdeUrlTv,
   onChangeViewMode,
   onAbrirAyuda,
+  onAbrirLegal,
   onCrearSala,
   onUnirseSala,
 }) => {
@@ -372,9 +375,20 @@ export const AccesoSalaModal: React.FC<AccesoSalaModalProps> = ({
         </div>
       </div>
 
-      <p className="relative z-10 mt-5 text-center text-[11px] font-medium text-slate-400/80">
-        Baraja española de 40 cartas · 1–7, Sota (10), Caballo (11), Rey (12)
-      </p>
+      <footer className="relative z-10 mt-5 flex flex-col items-center gap-1.5 text-center text-[11px] font-medium text-slate-400/80">
+        <p>Baraja española de 40 cartas · 1–7, Sota (10), Caballo (11), Rey (12)</p>
+        <button
+          type="button"
+          onClick={() => {
+            vibrarSeguro(HAPTIC.tap);
+            onAbrirLegal();
+          }}
+          className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-semibold text-slate-400 underline decoration-slate-500/50 underline-offset-4 transition hover:text-[#FFD166] hover:decoration-[#FFB703]"
+        >
+          <Scale className="h-3 w-3" />
+          Legal · Privacidad · Cookies
+        </button>
+      </footer>
     </div>
   );
 };

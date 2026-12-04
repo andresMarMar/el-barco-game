@@ -19,6 +19,7 @@ import { AudioControls } from "./components/AudioControls";
 import { BarcoTrialBoard } from "./components/BarcoTrialBoard";
 import { ComoJugarModal } from "./components/ComoJugarModal";
 import { DrinkAlertBanner, type DrinkAlertState } from "./components/DrinkAlertBanner";
+import { LegalModal } from "./components/LegalModal";
 import { LobbyView } from "./components/LobbyView";
 import { ManoPrivadaDock } from "./components/ManoPrivadaDock";
 import { PartyMilestoneToast, type PartyMilestoneState } from "./components/PartyMilestoneToast";
@@ -101,6 +102,7 @@ export const App: React.FC = () => {
   const [alertaTragos, setAlertaTragos] = useState<DrinkAlertState | null>(null);
   const [hitoFiesta, setHitoFiesta] = useState<PartyMilestoneState | null>(null);
   const [ayudaAbierta, setAyudaAbierta] = useState(false);
+  const [legalAbierto, setLegalAbierto] = useState(false);
   const [audioSilenciado, setAudioSilenciado] = useState<boolean>(() =>
     leerAudioSilenciadoGuardado(),
   );
@@ -112,6 +114,14 @@ export const App: React.FC = () => {
 
   const cerrarAyuda = useCallback(() => {
     setAyudaAbierta(false);
+  }, []);
+
+  const abrirLegal = useCallback(() => {
+    setLegalAbierto(true);
+  }, []);
+
+  const cerrarLegal = useCallback(() => {
+    setLegalAbierto(false);
   }, []);
 
   const descartarHitoFiesta = useCallback(() => {
@@ -522,10 +532,12 @@ export const App: React.FC = () => {
           desdeUrlTv={desdeUrlTv}
           onChangeViewMode={cambiarViewModeAcceso}
           onAbrirAyuda={abrirAyuda}
+          onAbrirLegal={abrirLegal}
           onCrearSala={crearSala}
           onUnirseSala={unirseSala}
         />
         <ComoJugarModal abierto={ayudaAbierta} onCerrar={cerrarAyuda} />
+        <LegalModal abierto={legalAbierto} onCerrar={cerrarLegal} />
       </>
     );
   }
@@ -775,6 +787,7 @@ export const App: React.FC = () => {
                 viewMode={effectiveViewMode}
                 onChangeViewMode={cambiarViewModeEnSala}
                 onAbrirAyuda={abrirAyuda}
+                onAbrirLegal={abrirLegal}
                 onIniciarPartida={iniciarPartida}
               />
             )}
@@ -972,6 +985,9 @@ export const App: React.FC = () => {
 
       {/* Modal guía rápida "¿Cómo se juega?" */}
       <ComoJugarModal abierto={ayudaAbierta} onCerrar={cerrarAyuda} />
+
+      {/* Modal de información legal (Aviso Legal, Privacidad y Cookies) */}
+      <LegalModal abierto={legalAbierto} onCerrar={cerrarLegal} />
     </div>
   );
 };
