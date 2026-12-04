@@ -8,13 +8,16 @@ import {
   Link2,
   QrCode,
   Share2,
+  Tv,
   Users,
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import type { JugadorRemotoDto, PermisosClienteDto } from "../types/protocol";
 import { PALOS_ORDEN, calcularInfoMultimazo } from "../utils/barajaEspanola";
 import { HAPTIC, vibrarSeguro } from "../utils/haptics";
+import type { ViewMode } from "../utils/viewMode";
 import { SuitGlyph } from "./SpanishCard";
+import { ViewModeSelector } from "./ViewModeSelector";
 
 interface LobbyViewProps {
   codigoSala: string;
@@ -23,6 +26,8 @@ interface LobbyViewProps {
   miJugadorId: string;
   esHost: boolean;
   permisos: PermisosClienteDto;
+  viewMode: ViewMode;
+  onChangeViewMode: (mode: ViewMode) => void;
   onIniciarPartida: (cartasPorJugador: number) => void;
 }
 
@@ -35,6 +40,8 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   miJugadorId,
   esHost,
   permisos,
+  viewMode,
+  onChangeViewMode,
   onIniciarPartida,
 }) => {
   const [cartasPorJugador, setCartasPorJugador] = useState<4 | 5>(4);
@@ -43,6 +50,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
 
   const infoMultimazo = calcularInfoMultimazo(jugadores.length, cartasPorJugador);
   const letrasCodigo = codigoSala.split("");
+  const esTv = viewMode === "tv";
   const puedeCompartirNativo =
     typeof navigator !== "undefined" && typeof navigator.share === "function";
 
@@ -84,30 +92,50 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
 
   return (
     <div className="animate-subtle-rise space-y-4">
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.05fr_0.95fr]">
+      <div
+        className={[
+          "grid grid-cols-1 gap-4",
+          esTv ? "lg:grid-cols-[0.95fr_1.25fr] lg:gap-6" : "lg:grid-cols-[1.05fr_0.95fr]",
+        ].join(" ")}
+      >
         {/* Columna izquierda: Código de 4 letras y QR de unión rápida */}
-        <section className="tavern-panel flex flex-col items-center rounded-3xl border border-[#FFB703]/35 p-5 text-center">
+        <section
+          className={[
+            "tavern-panel flex flex-col items-center rounded-3xl border border-[#FFB703]/35 text-center",
+            esTv ? "justify-center p-6 lg:p-8" : "p-5",
+          ].join(" ")}
+        >
           <div className="inline-flex items-center gap-1.5 rounded-full border border-[#FFB703]/30 bg-[#FFB703]/10 px-3 py-1 text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#FFD166]">
-            <QrCode className="h-3.5 w-3.5" />
-            Sala de espera · Invitación rápida
+            {esTv ? <Tv className="h-3.5 w-3.5" /> : <QrCode className="h-3.5 w-3.5" />}
+            {esTv ? "Tablero Smart TV · Escanea desde el móvil" : "Sala de espera · Invitación rápida"}
           </div>
 
-          <h2 className="mt-2 font-display text-2xl font-black tracking-wide text-[#FFF1C2]">
+          <h2
+            className={[
+              "mt-2 font-display font-black tracking-wide text-[#FFF1C2]",
+              esTv ? "text-3xl lg:text-4xl" : "text-2xl",
+            ].join(" ")}
+          >
             Sube a la tripulación
           </h2>
-          <p className="mt-1 max-w-xs text-xs text-slate-300">
-            Escanea el código QR o comparte las 4 letras para entrar directo con{" "}
-            <code className="rounded bg-[#070B13] px-1.5 py-0.5 font-mono text-[10px] text-[#FFD166]">
+          <p className={`mt-1 max-w-sm text-slate-300 ${esTv ? "text-sm" : "text-xs"}`}>
+            Escanea el código QR o entra con las 4 letras usando{" "}
+            <code className="rounded bg-[#070B13] px-1.5 py-0.5 font-mono text-[11px] text-[#FFD166]">
               ?room={codigoSala}
             </code>
           </p>
 
           {/* Placa de código de 4 letras */}
-          <div className="mt-4 flex items-center gap-2">
+          <div className="mt-4 flex items-center gap-2 sm:gap-2.5">
             {letrasCodigo.map((letra, i) => (
               <span
                 key={`${letra}-${i}`}
-                className="flex h-12 w-11 items-center justify-center rounded-2xl border border-[#FFB703]/55 bg-[#070B13] font-mono text-2xl font-black text-[#FFD166] shadow-[inset_0_1px_0_rgba(255,215,128,0.2)] sm:h-14 sm:w-12 sm:text-3xl"
+                className={[
+                  "flex items-center justify-center rounded-2xl border border-[#FFB703]/60 bg-[#070B13] font-mono font-black text-[#FFD166] shadow-[inset_0_1px_0_rgba(255,215,128,0.22)]",
+                  esTv
+                    ? "h-16 w-14 text-4xl lg:h-20 lg:w-16 lg:text-5xl"
+                    : "h-12 w-11 text-2xl sm:h-14 sm:w-12 sm:text-3xl",
+                ].join(" ")}
               >
                 {letra}
               </span>
@@ -119,7 +147,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
             <div className="rounded-2xl border-4 border-[#FFD166]/80 bg-white p-3 shadow-[0_10px_30px_rgba(0,0,0,0.6)]">
               <QRCodeSVG
                 value={enlaceInvitacion}
-                size={164}
+                size={esTv ? 224 : 164}
                 bgColor="#FFFFFF"
                 fgColor="#070B13"
                 level="M"
@@ -177,7 +205,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
           </div>
         </section>
 
-        {/* Columna derecha: Tripulación (hasta 10) + Multimazo y configuración */}
+        {/* Columna derecha: Tripulación (hasta 10) + Multimazo + Selector de Pantalla */}
         <div className="flex flex-col gap-4">
           {/* Tripulación hasta 10 jugadores */}
           <section className="tavern-panel rounded-3xl border border-[#283956] p-4 sm:p-5">
@@ -213,7 +241,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
               })}
             </div>
 
-            <div className="mt-3.5 space-y-2">
+            <div className={`mt-3.5 grid gap-2 ${esTv ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-1"}`}>
               {jugadores.map((j) => {
                 const esYo = j.id === miJugadorId;
                 const inicial = j.nombre.trim().charAt(0).toUpperCase() || "?";
@@ -239,9 +267,9 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                         {j.esHost ? <Crown className="h-4 w-4" /> : inicial}
                       </span>
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-bold text-white">
+                        <p className={`truncate font-bold text-white ${esTv ? "text-base" : "text-sm"}`}>
                           {j.nombre}
-                          {esYo && (
+                          {esYo && !esTv && (
                             <span className="ml-1.5 rounded bg-[#FFB703]/20 px-1.5 py-0.5 text-[10px] font-extrabold text-[#FFD166]">
                               Tú
                             </span>
@@ -344,6 +372,15 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                 </div>
               </div>
             )}
+          </section>
+
+          {/* Selector de modo de pantalla en el Lobby */}
+          <section className="tavern-panel rounded-3xl border border-[#283956] p-4 sm:p-5">
+            <ViewModeSelector
+              viewMode={viewMode}
+              onChange={onChangeViewMode}
+              variant="cards"
+            />
           </section>
         </div>
       </div>

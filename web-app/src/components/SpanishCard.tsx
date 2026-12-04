@@ -8,7 +8,7 @@ import {
   type PaloSlug,
 } from "../utils/barajaEspanola";
 
-export type CardSize = "xs" | "sm" | "md" | "lg";
+export type CardSize = "xs" | "sm" | "md" | "lg" | "tv" | "xl";
 
 interface SpanishCardProps {
   carta?: CartaDto | null;
@@ -28,6 +28,8 @@ const SIZE_CLASSES: Record<CardSize, string> = {
   sm: "w-[66px] h-[98px] sm:w-[74px] sm:h-[110px] rounded-[10px]",
   md: "w-[86px] h-[128px] sm:w-[98px] sm:h-[146px] rounded-xl",
   lg: "w-[104px] h-[156px] sm:w-[122px] sm:h-[182px] rounded-2xl",
+  tv: "w-[60px] h-[90px] sm:w-[72px] sm:h-[108px] lg:w-[84px] lg:h-[126px] xl:w-[96px] xl:h-[144px] rounded-[10px]",
+  xl: "w-[116px] h-[174px] sm:w-[138px] sm:h-[206px] lg:w-[164px] lg:h-[246px] rounded-2xl",
 };
 
 /** Dibuja las "pintas" clásicas de la baraja española (0=Oros, 1=Copas, 2=Espadas, 3=Bastos). */

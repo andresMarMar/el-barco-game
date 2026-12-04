@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from "react";
 import { AlertTriangle, CheckCircle2, Flame, RefreshCw, ShieldCheck, Swords } from "lucide-react";
 import type { DesempateRemotoDto, JugadorRemotoDto, PermisosClienteDto } from "../types/protocol";
 import { HAPTIC, vibrarSeguro } from "../utils/haptics";
+import type { ViewMode } from "../utils/viewMode";
 import { PulsingDrinkBadge } from "./PulsingDrinkBadge";
 import { SpanishCard } from "./SpanishCard";
 
@@ -10,6 +11,7 @@ interface ArenaDesempateProps {
   jugadores: JugadorRemotoDto[];
   miJugadorId: string;
   permisos: PermisosClienteDto;
+  viewMode?: ViewMode;
   onSacarCarta: (jugadorId: string) => void;
   onConfirmarFin: () => void;
 }
@@ -19,6 +21,7 @@ export const ArenaDesempate: React.FC<ArenaDesempateProps> = ({
   jugadores,
   miJugadorId,
   permisos,
+  viewMode = "standard",
   onSacarCarta,
   onConfirmarFin,
 }) => {
@@ -32,6 +35,9 @@ export const ArenaDesempate: React.FC<ArenaDesempateProps> = ({
     prevRondaRef.current = desempate.ronda;
   }, [desempate.ronda]);
 
+  const esTv = viewMode === "tv";
+  const esController = viewMode === "controller";
+
   const nombresPorId = Object.fromEntries(jugadores.map((j) => [j.id, j.nombre]));
   const esDos = desempate.contendientesIds.length === 2;
   const totalContendientes = desempate.contendientesIds.length;
@@ -41,16 +47,21 @@ export const ArenaDesempate: React.FC<ArenaDesempateProps> = ({
   const esEmpateExactoRepetido =
     !desempate.resuelto && (desempate.ronda > 1 || Boolean(desempate.mensajeResultado));
 
+  const cardSize = esTv ? (esDos ? "xl" : "lg") : esDos ? "md" : "sm";
+
   return (
     <section
       aria-label="Arena de Desempate"
-      className="tavern-panel animate-subtle-rise relative overflow-hidden rounded-3xl border border-[#FFB703]/45 p-4 sm:p-6"
+      className={[
+        "tavern-panel animate-subtle-rise relative overflow-hidden rounded-3xl border border-[#FFB703]/45",
+        esTv ? "p-6 sm:p-8 lg:p-10" : "p-4 sm:p-6",
+      ].join(" ")}
     >
       {/* Resplandor superior sutil de la arena */}
       <div
         aria-hidden="true"
         className={[
-          "pointer-events-none absolute -top-24 left-1/2 h-48 w-80 -translate-x-1/2 rounded-full blur-3xl",
+          "pointer-events-none absolute -top-24 left-1/2 h-56 w-96 -translate-x-1/2 rounded-full blur-3xl",
           desempate.resuelto
             ? "bg-[#EF233C]/22"
             : esEmpateExactoRepetido
@@ -60,7 +71,7 @@ export const ArenaDesempate: React.FC<ArenaDesempateProps> = ({
       />
 
       {/* Cabecera de la Arena */}
-      <div className="relative z-10 mb-4 flex flex-col items-center text-center">
+      <div className="relative z-10 mb-5 flex flex-col items-center text-center">
         <div className="flex flex-wrap items-center justify-center gap-2">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-[#FFB703]/45 bg-[#070B13]/85 px-3 py-1 text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#FFD166]">
             <Swords className="h-3.5 w-3.5 text-[#FFB703]" />
@@ -80,14 +91,19 @@ export const ArenaDesempate: React.FC<ArenaDesempateProps> = ({
           </span>
         </div>
 
-        <h2 className="mt-2 font-display text-xl font-black tracking-wide text-[#FFF1C2] sm:text-2xl">
+        <h2
+          className={[
+            "mt-2 font-display font-black tracking-wide text-[#FFF1C2]",
+            esTv ? "text-3xl sm:text-4xl" : "text-xl sm:text-2xl",
+          ].join(" ")}
+        >
           {desempate.resuelto
             ? "¡Veredicto del duelo!"
             : esEmpateExactoRepetido
               ? "¡Empate exacto! Nuevo duelo"
               : "Duelo cara a cara"}
         </h2>
-        <p className="mt-0.5 text-xs text-slate-300">
+        <p className={`mt-1 text-slate-300 ${esTv ? "text-sm sm:text-base" : "text-xs"}`}>
           La carta más alta{" "}
           <strong className="text-[#FB7185]">pierde, bebe 1 trago y va al Barco</strong>.
           {!desempate.resuelto && (
@@ -102,14 +118,14 @@ export const ArenaDesempate: React.FC<ArenaDesempateProps> = ({
       {esEmpateExactoRepetido && (
         <div
           key={`empate-ronda-${desempate.ronda}`}
-          className="animate-tie-shake relative z-10 mb-4 rounded-2xl border border-[#FFB703]/80 bg-gradient-to-r from-[#EF233C]/22 via-[#FFB703]/20 to-[#EF233C]/22 px-4 py-3 text-center shadow-lg"
+          className="animate-tie-shake relative z-10 mb-5 rounded-2xl border border-[#FFB703]/80 bg-gradient-to-r from-[#EF233C]/22 via-[#FFB703]/20 to-[#EF233C]/22 px-4 py-3 text-center shadow-lg"
         >
           <div className="flex items-center justify-center gap-2 text-[11px] font-black uppercase tracking-[0.16em] text-[#FFD166]">
             <AlertTriangle className="h-4 w-4 text-[#FFB703]" />
             Empate exacto · Ronda {desempate.ronda}
             <RefreshCw className="h-3.5 w-3.5 text-[#FFB703]" />
           </div>
-          <p className="mt-1 text-xs font-bold text-white">
+          <p className={`mt-1 font-bold text-white ${esTv ? "text-sm sm:text-base" : "text-xs"}`}>
             {desempate.mensajeResultado ??
               `Las cartas más altas empataron. Se repite el duelo en la Ronda ${desempate.ronda}.`}
           </p>
@@ -121,8 +137,8 @@ export const ArenaDesempate: React.FC<ArenaDesempateProps> = ({
         className={[
           "relative z-10",
           esDos
-            ? "grid grid-cols-[1fr_auto_1fr] items-stretch gap-2 sm:gap-4"
-            : "grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3",
+            ? `grid grid-cols-[1fr_auto_1fr] items-stretch ${esTv ? "gap-4 sm:gap-8" : "gap-2 sm:gap-4"}`
+            : `grid grid-cols-2 ${esTv ? "gap-4 sm:grid-cols-3 lg:grid-cols-4" : "gap-2.5 sm:grid-cols-3 sm:gap-3"}`,
         ].join(" ")}
       >
         {desempate.contendientesIds.map((id, index) => {
@@ -147,7 +163,10 @@ export const ArenaDesempate: React.FC<ArenaDesempateProps> = ({
                 <div className="flex flex-col items-center justify-center">
                   <div
                     className={[
-                      "flex h-11 w-11 items-center justify-center rounded-full border-2 font-display text-xs font-black tracking-wider shadow-xl sm:h-12 sm:w-12 sm:text-sm",
+                      "flex items-center justify-center rounded-full border-2 font-display font-black tracking-wider shadow-xl",
+                      esTv
+                        ? "h-16 w-16 text-lg sm:h-20 sm:w-20 sm:text-2xl"
+                        : "h-11 w-11 text-xs sm:h-12 sm:w-12 sm:text-sm",
                       desempate.resuelto
                         ? "border-[#EF233C] bg-[#240B14] text-[#FB7185]"
                         : esEmpateExactoRepetido
@@ -162,7 +181,8 @@ export const ArenaDesempate: React.FC<ArenaDesempateProps> = ({
 
               <div
                 className={[
-                  "flex flex-col items-center justify-between rounded-2xl border px-2.5 py-3.5 transition-colors sm:px-4 sm:py-4",
+                  "flex flex-col items-center justify-between rounded-2xl border transition-colors",
+                  esTv ? "px-4 py-6 sm:px-6 sm:py-8" : "px-2.5 py-3.5 sm:px-4 sm:py-4",
                   esPerdedor
                     ? "border-[#EF233C] bg-gradient-to-b from-[#EF233C]/22 via-[#1A0D16]/90 to-[#0B111E] shadow-[0_0_30px_-8px_rgba(239,35,60,0.55)]"
                     : esSalvado
@@ -174,15 +194,23 @@ export const ArenaDesempate: React.FC<ArenaDesempateProps> = ({
                           : "border-[#253552] bg-[#09101D]/85",
                 ].join(" ")}
               >
-                <div className="mb-3 flex w-full flex-col items-center text-center">
-                  <span className="max-w-full truncate text-sm font-black text-white sm:text-base">
+                <div className={`flex w-full flex-col items-center text-center ${esTv ? "mb-5" : "mb-3"}`}>
+                  <span
+                    className={[
+                      "max-w-full truncate font-black text-white",
+                      esTv ? "text-lg sm:text-2xl" : "text-sm sm:text-base",
+                    ].join(" ")}
+                  >
                     {nombresPorId[id] ?? id}
-                    {esYo && <span className="ml-1 text-xs font-bold text-[#FFD166]">(Tú)</span>}
+                    {esYo && !esTv && (
+                      <span className="ml-1 text-xs font-bold text-[#FFD166]">(Tú)</span>
+                    )}
                   </span>
 
                   <span
                     className={[
-                      "mt-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold",
+                      "mt-1.5 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-extrabold",
+                      esTv ? "text-xs" : "text-[10px]",
                       esPerdedor
                         ? "bg-[#EF233C]/25 text-[#FDA4AF]"
                         : esSalvado
@@ -202,11 +230,11 @@ export const ArenaDesempate: React.FC<ArenaDesempateProps> = ({
                 </div>
 
                 {/* Carta con volteo 3D sincronizado controlado por el servidor */}
-                <div className={`relative ${esPerdedor ? "mb-5" : "mb-1"}`}>
+                <div className={`relative ${esPerdedor ? (esTv ? "mb-7" : "mb-5") : "mb-1"}`}>
                   <SpanishCard
                     carta={info?.carta ?? null}
                     isFaceUp={revelada}
-                    size={esDos ? "md" : "sm"}
+                    size={cardSize}
                     activeFocus={haSacado && !desempate.resuelto}
                     highlighted={esSalvado}
                     loserHighlight={esPerdedor}
@@ -225,11 +253,16 @@ export const ArenaDesempate: React.FC<ArenaDesempateProps> = ({
       </div>
 
       {/* Mensaje de resolución y acción inferior ergonómica */}
-      <div className="relative z-10 mt-5 space-y-3">
+      <div className="relative z-10 mt-6 space-y-3">
         {desempate.resuelto ? (
           <>
             {desempate.mensajeResultado && (
-              <div className="rounded-2xl border border-[#EF233C]/70 bg-[#1B0C14]/90 px-4 py-3 text-center text-xs font-extrabold text-rose-100 shadow sm:text-sm">
+              <div
+                className={[
+                  "rounded-2xl border border-[#EF233C]/70 bg-[#1B0C14]/90 px-4 py-3 text-center font-extrabold text-rose-100 shadow",
+                  esTv ? "text-base sm:text-lg" : "text-xs sm:text-sm",
+                ].join(" ")}
+              >
                 {desempate.mensajeResultado}
               </div>
             )}
@@ -240,7 +273,10 @@ export const ArenaDesempate: React.FC<ArenaDesempateProps> = ({
                 vibrarSeguro(HAPTIC.tap);
                 onConfirmarFin();
               }}
-              className="flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#FFD166] via-[#FFB703] to-[#E59A00] px-5 py-3.5 text-sm font-black uppercase tracking-[0.14em] text-[#070B13] shadow-[0_12px_28px_-6px_rgba(255,183,3,0.55)] transition-transform active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-none disabled:bg-[#1B263B] disabled:text-slate-400 disabled:shadow-none"
+              className={[
+                "flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#FFD166] via-[#FFB703] to-[#E59A00] px-5 font-black uppercase tracking-[0.14em] text-[#070B13] shadow-[0_12px_28px_-6px_rgba(255,183,3,0.55)] transition-transform active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-none disabled:bg-[#1B263B] disabled:text-slate-400 disabled:shadow-none",
+                esController ? "min-h-[60px] py-4 text-base" : "min-h-[54px] py-3.5 text-sm",
+              ].join(" ")}
             >
               {permisos.puedoAccionar
                 ? "Continuar hacia El Barco"
@@ -250,26 +286,31 @@ export const ArenaDesempate: React.FC<ArenaDesempateProps> = ({
         ) : (
           <div className="space-y-2">
             {!permisos.debeSacarDesempate && (
-              <p className="text-center text-[11px] font-semibold text-slate-400">
+              <p className="text-center text-xs font-semibold text-slate-400">
                 Volteo 3D sincronizado en cuanto todos saquen su carta.
               </p>
             )}
-            <button
-              type="button"
-              disabled={!permisos.debeSacarDesempate}
-              onClick={() => {
-                vibrarSeguro(HAPTIC.cardFlip);
-                onSacarCarta(miJugadorId);
-              }}
-              className="flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#FFD166] via-[#FFB703] to-[#E59A00] px-5 py-3.5 text-sm font-black uppercase tracking-[0.14em] text-[#070B13] shadow-[0_12px_28px_-6px_rgba(255,183,3,0.55)] transition-transform active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-none disabled:bg-[#1B263B] disabled:text-slate-400 disabled:shadow-none"
-            >
-              <Swords className="h-4 w-4" />
-              {permisos.debeSacarDesempate
-                ? desempate.ronda > 1
-                  ? `Sacar carta · Ronda ${desempate.ronda}`
-                  : "Sacar mi carta"
-                : "Esperando a los demás contrincantes…"}
-            </button>
+            {(!esTv || permisos.debeSacarDesempate) && (
+              <button
+                type="button"
+                disabled={!permisos.debeSacarDesempate}
+                onClick={() => {
+                  vibrarSeguro(HAPTIC.cardFlip);
+                  onSacarCarta(miJugadorId);
+                }}
+                className={[
+                  "flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#FFD166] via-[#FFB703] to-[#E59A00] px-5 font-black uppercase tracking-[0.14em] text-[#070B13] shadow-[0_12px_28px_-6px_rgba(255,183,3,0.55)] transition-transform active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-none disabled:bg-[#1B263B] disabled:text-slate-400 disabled:shadow-none",
+                  esController ? "min-h-[64px] py-4 text-base" : "min-h-[54px] py-3.5 text-sm",
+                ].join(" ")}
+              >
+                <Swords className="h-5 w-5" />
+                {permisos.debeSacarDesempate
+                  ? desempate.ronda > 1
+                    ? `Sacar carta · Ronda ${desempate.ronda}`
+                    : "Sacar mi carta"
+                  : "Esperando a los demás contrincantes…"}
+              </button>
+            )}
           </div>
         )}
       </div>

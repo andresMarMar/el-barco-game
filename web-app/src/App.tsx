@@ -1,15 +1,17 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Anchor,
   Check,
   Copy,
   Crown,
   LogOut,
+  QrCode,
   RefreshCw,
   Trophy,
   Wifi,
   WifiOff,
 } from "lucide-react";
+import { QRCodeSVG } from "qrcode.react";
 import { AccesoSalaModal } from "./components/AccesoSalaModal";
 import { ArenaDesempate } from "./components/ArenaDesempate";
 import { BarcoTrialBoard } from "./components/BarcoTrialBoard";
@@ -18,9 +20,15 @@ import { ManoPrivadaDock } from "./components/ManoPrivadaDock";
 import { PiramideBoard } from "./components/PiramideBoard";
 import { PulsingDrinkBadge } from "./components/PulsingDrinkBadge";
 import { SpanishCard } from "./components/SpanishCard";
+import { ViewModeSelector } from "./components/ViewModeSelector";
 import { useBarcoSocket } from "./hooks/useBarcoSocket";
 import type { FaseSala } from "./types/protocol";
 import { HAPTIC, construirEnlaceInvitacion, vibrarSeguro } from "./utils/haptics";
+import {
+  guardarViewMode,
+  resolverViewModeInicial,
+  type ViewMode,
+} from "./utils/viewMode";
 
 function etiquetaFase(fase: FaseSala): string {
   switch (fase) {
@@ -62,8 +70,15 @@ export const App: React.FC = () => {
     limpiarError,
   } = useBarcoSocket();
 
+  const [{ mode: initialViewMode, desdeUrlTv }] = useState(() => resolverViewModeInicial());
+  const [viewMode, setViewMode] = useState<ViewMode>(initialViewMode);
   const [copiado, setCopiado] = useState(false);
   const [cartasNuevaRonda, setCartasNuevaRonda] = useState<4 | 5>(4);
+
+  const cambiarViewMode = useCallback((nuevoModo: ViewMode) => {
+    setViewMode(nuevoModo);
+    guardarViewMode(nuevoModo);
+  }, []);
 
   const prevTragosRef = useRef<number | null>(null);
   const prevDebeSacarRef = useRef<boolean>(false);
@@ -103,11 +118,17 @@ export const App: React.FC = () => {
       <AccesoSalaModal
         estadoConexion={estadoConexion}
         errorMensaje={errorMensaje}
+        viewMode={viewMode}
+        desdeUrlTv={desdeUrlTv}
+        onChangeViewMode={cambiarViewMode}
         onCrearSala={crearSala}
         onUnirseSala={unirseSala}
       />
     );
   }
+
+  const esTv = viewMode === "tv";
+  const esController = viewMode === "controller";
 
   const miJugador = estadoSala.jugadores.find((j) => j.id === estadoSala.miJugadorId);
   const cartaPiramideActual =
@@ -132,20 +153,31 @@ export const App: React.FC = () => {
     estadoSala.jugadores.find((j) => j.id === estadoSala.tableroBarco?.jugadorEnBarcoId)?.nombre ??
     "El capitán";
 
+  const anchoContenedor = esTv
+    ? "max-w-[1440px]"
+    : esController
+      ? "max-w-md"
+      : "max-w-4xl";
+
   return (
     <div className="tavern-deck-bg flex min-h-[100dvh] w-full flex-col overflow-x-hidden text-amber-50/95">
       <div className="tavern-lantern-glow" aria-hidden="true" />
 
-      {/* Cabecera náutica fija con código de sala, conexión, fase y tripulación */}
+      {/* Cabecera náutica fija con código de sala, conexión, selector de vista y tripulación */}
       <header className="sticky top-0 z-30 border-b border-[#FFB703]/22 bg-[#080D18]/92 px-3.5 pb-2.5 pt-[max(0.65rem,env(safe-area-inset-top))] backdrop-blur-md">
-        <div className="mx-auto max-w-4xl space-y-2">
-          <div className="flex items-center justify-between gap-2">
+        <div className={`mx-auto space-y-2 ${anchoContenedor}`}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
               <button
                 type="button"
                 onClick={copiarCodigo}
                 title="Copiar código de sala"
-                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border border-[#FFB703]/60 bg-[#111A2B] px-2.5 py-1 font-mono text-xs font-black tracking-[0.2em] text-[#FFD166] transition active:scale-95 sm:px-3 sm:text-sm"
+                className={[
+                  "inline-flex items-center gap-1.5 rounded-xl border border-[#FFB703]/65 bg-[#111A2B] font-mono font-black text-[#FFD166] transition active:scale-95",
+                  esTv
+                    ? "min-h-[38px] px-3.5 py-1.5 text-base tracking-[0.28em]"
+                    : "min-h-[34px] px-2.5 py-1 text-xs tracking-[0.2em] sm:px-3 sm:text-sm",
+                ].join(" ")}
               >
                 {estadoSala.codigoSala}
                 {copiado ? (
@@ -155,7 +187,7 @@ export const App: React.FC = () => {
                 )}
               </button>
 
-              <span className="hidden rounded-lg border border-[#283956] bg-[#0D1626] px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wider text-amber-100/90 sm:inline-flex">
+              <span className="hidden rounded-lg border border-[#283956] bg-[#0D1626] px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wider text-amber-100/90 md:inline-flex">
                 {etiquetaFase(estadoSala.fase)}
               </span>
 
@@ -185,21 +217,35 @@ export const App: React.FC = () => {
               </span>
             </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                vibrarSeguro(HAPTIC.tap);
-                salirSala();
-              }}
-              className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-[#283956] bg-[#0D1626] px-2.5 py-1 text-xs font-bold text-slate-300 transition hover:border-[#EF233C]/50 hover:text-white active:scale-95"
-            >
-              <LogOut className="h-3.5 w-3.5" />
-              Salir
-            </button>
+            {/* Selector discreto de ViewMode + botón Salir */}
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              <ViewModeSelector
+                viewMode={viewMode}
+                onChange={cambiarViewMode}
+                variant="compact"
+              />
+
+              <button
+                type="button"
+                onClick={() => {
+                  vibrarSeguro(HAPTIC.tap);
+                  salirSala();
+                }}
+                className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-[#283956] bg-[#0D1626] px-2.5 py-1 text-xs font-bold text-slate-300 transition hover:border-[#EF233C]/50 hover:text-white active:scale-95"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Salir</span>
+              </button>
+            </div>
           </div>
 
           {/* Tira de tripulantes sincronizados */}
           <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
+            {esTv && (
+              <span className="inline-flex shrink-0 items-center rounded-xl border border-[#FFB703]/35 bg-[#0C1320] px-2.5 py-1 font-mono text-[11px] font-black text-[#FFD166] tabular-nums">
+                {estadoSala.jugadores.length}/10
+              </span>
+            )}
             {estadoSala.jugadores.map((j) => {
               const activo = j.id === estadoSala.jugadorActivoId;
               const esYo = j.id === estadoSala.miJugadorId;
@@ -207,19 +253,20 @@ export const App: React.FC = () => {
                 <div
                   key={j.id}
                   className={[
-                    "inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-2.5 py-1 text-[11px] font-bold transition-colors",
+                    "inline-flex shrink-0 items-center gap-1.5 rounded-xl border font-bold transition-colors",
+                    esTv ? "px-3 py-1.5 text-xs" : "px-2.5 py-1 text-[11px]",
                     activo
                       ? "border-[#FFB703] bg-gradient-to-b from-[#FFD166] to-[#F59E0B] text-[#070B13] shadow"
-                      : esYo
+                      : esYo && !esTv
                         ? "border-[#FFB703]/45 bg-[#162238] text-amber-50"
                         : "border-[#23324D] bg-[#0E1627] text-slate-200",
                     !j.conectado ? "opacity-45" : "",
                   ].join(" ")}
                 >
                   {j.esHost && <Crown className="h-3 w-3 shrink-0" />}
-                  <span className="max-w-[96px] truncate">
+                  <span className={esTv ? "max-w-[140px] truncate" : "max-w-[96px] truncate"}>
                     {j.nombre}
-                    {esYo ? " (Tú)" : ""}
+                    {esYo && !esTv ? " (Tú)" : ""}
                   </span>
                   <span
                     className={`font-mono text-[10px] tabular-nums ${
@@ -251,7 +298,7 @@ export const App: React.FC = () => {
 
       {/* Aviso de error de acción del servidor */}
       {errorMensaje && (
-        <div className="relative z-20 mx-auto mt-2.5 w-full max-w-4xl px-3.5">
+        <div className={`relative z-20 mx-auto mt-2.5 w-full px-3.5 ${anchoContenedor}`}>
           <button
             type="button"
             onClick={limpiarError}
@@ -263,8 +310,16 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      {/* ZONA PRINCIPAL: tablero sincronizado por fase */}
-      <main className="relative z-10 mx-auto w-full max-w-4xl flex-1 px-3.5 py-4 sm:px-5 sm:py-6">
+      {/* ZONA PRINCIPAL: tablero sincronizado adaptado a ViewMode */}
+      <main
+        className={[
+          "relative z-10 mx-auto w-full flex-1 px-3.5 py-4 sm:px-5",
+          anchoContenedor,
+          esTv
+            ? "flex flex-col justify-center sm:py-6 lg:px-8 lg:pb-28"
+            : "sm:py-6",
+        ].join(" ")}
+      >
         {estadoSala.fase === "SIN_INICIAR" && (
           <LobbyView
             codigoSala={estadoSala.codigoSala}
@@ -273,6 +328,8 @@ export const App: React.FC = () => {
             miJugadorId={estadoSala.miJugadorId}
             esHost={Boolean(miJugador?.esHost)}
             permisos={estadoSala.permisosCliente}
+            viewMode={viewMode}
+            onChangeViewMode={cambiarViewMode}
             onIniciarPartida={iniciarPartida}
           />
         )}
@@ -286,6 +343,7 @@ export const App: React.FC = () => {
             tragosPendientes={estadoSala.tragosPendientesPorJugador}
             cartasRestantesMazo={estadoSala.cartasRestantesMazo}
             puedoDestapar={Boolean(miJugador?.esHost)}
+            viewMode={viewMode}
             onDestapar={destaparCartaPiramide}
             onRepartirTragos={repartirTragos}
           />
@@ -297,6 +355,7 @@ export const App: React.FC = () => {
             jugadores={estadoSala.jugadores}
             miJugadorId={estadoSala.miJugadorId}
             permisos={estadoSala.permisosCliente}
+            viewMode={viewMode}
             onSacarCarta={sacarCartaDesempate}
             onConfirmarFin={confirmarFinDesempate}
           />
@@ -313,12 +372,18 @@ export const App: React.FC = () => {
               jugadores={estadoSala.jugadores}
               cartasRestantesMazo={estadoSala.cartasRestantesMazo}
               puedoAccionar={estadoSala.permisosCliente.puedoAccionar}
+              viewMode={viewMode}
               onResponder={responderBarco}
             />
           )}
 
         {estadoSala.fase === "FINALIZADO" && (
-          <section className="tavern-panel animate-subtle-rise mx-auto max-w-xl space-y-5 rounded-3xl border border-[#06D6A0]/60 p-5 text-center sm:p-7">
+          <section
+            className={[
+              "tavern-panel animate-subtle-rise mx-auto space-y-5 rounded-3xl border border-[#06D6A0]/60 p-5 text-center sm:p-7",
+              esTv ? "max-w-3xl lg:p-10" : "max-w-xl",
+            ].join(" ")}
+          >
             <div className="flex flex-col items-center">
               <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl border border-[#06D6A0]/60 bg-[#06D6A0]/15 text-[#06D6A0] shadow-[0_0_24px_rgba(6,214,160,0.3)]">
                 <Trophy className="h-7 w-7" />
@@ -326,15 +391,25 @@ export const App: React.FC = () => {
               <span className="rounded-full border border-[#06D6A0]/40 bg-[#06D6A0]/15 px-3 py-0.5 text-[10px] font-black uppercase tracking-[0.18em] text-[#6FFFE0]">
                 4 de 4 superadas
               </span>
-              <h2 className="mt-2 font-display text-2xl font-black text-white sm:text-3xl">
+              <h2
+                className={`mt-2 font-display font-black text-white ${
+                  esTv ? "text-3xl sm:text-4xl" : "text-2xl sm:text-3xl"
+                }`}
+              >
                 ¡{sobrevivienteBarco} sobrevivió al Barco!
               </h2>
             </div>
 
             {estadoSala.tableroBarco && estadoSala.tableroBarco.rachaBarco.length > 0 && (
-              <div className="flex items-center justify-center gap-2 sm:gap-3">
+              <div className="flex items-center justify-center gap-2 sm:gap-4">
                 {estadoSala.tableroBarco.rachaBarco.map((c) => (
-                  <SpanishCard key={c.id} carta={c} isFaceUp size="sm" highlighted />
+                  <SpanishCard
+                    key={c.id}
+                    carta={c}
+                    isFaceUp
+                    size={esTv ? "md" : "sm"}
+                    highlighted
+                  />
                 ))}
               </div>
             )}
@@ -356,10 +431,10 @@ export const App: React.FC = () => {
                       </span>
                       <span className="truncate">
                         {j.nombre}
-                        {j.id === estadoSala.miJugadorId ? " (Tú)" : ""}
+                        {j.id === estadoSala.miJugadorId && !esTv ? " (Tú)" : ""}
                       </span>
                     </span>
-                    <PulsingDrinkBadge drinkCount={j.tragosTotales} compact />
+                    <PulsingDrinkBadge drinkCount={j.tragosTotales} compact={!esTv} />
                   </div>
                 ))}
             </div>
@@ -402,16 +477,49 @@ export const App: React.FC = () => {
             )}
           </section>
         )}
+
+        {/* Placa permanente de Código + QR en esquina para Smart TV durante la partida */}
+        {esTv && estadoSala.fase !== "SIN_INICIAR" && (
+          <aside
+            aria-label="Código y QR de sala permanente para Smart TV"
+            className="mt-4 flex items-center justify-between gap-3 rounded-2xl border border-[#FFB703]/55 bg-[#080E1A]/95 p-3 shadow-[0_14px_34px_rgba(0,0,0,0.75)] backdrop-blur-md lg:fixed lg:bottom-4 lg:right-4 lg:z-30 lg:mt-0 lg:w-auto"
+          >
+            <div className="rounded-xl border-2 border-[#FFD166]/80 bg-white p-1.5 shadow">
+              <QRCodeSVG
+                value={enlaceInvitacion}
+                size={76}
+                bgColor="#FFFFFF"
+                fgColor="#070B13"
+                level="M"
+              />
+            </div>
+            <div className="pr-1 text-left">
+              <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-[0.16em] text-[#FFD166]">
+                <QrCode className="h-3 w-3" />
+                Únete en móvil
+              </span>
+              <p className="mt-0.5 font-mono text-2xl font-black tracking-[0.28em] text-white">
+                {estadoSala.codigoSala}
+              </p>
+              <p className="text-[10px] font-semibold text-slate-400">
+                Escanea o entra con ?room={estadoSala.codigoSala}
+              </p>
+            </div>
+          </aside>
+        )}
       </main>
 
-      {/* ZONA INFERIOR: mano privada del jugador conectado y permisos autoritativos */}
-      <ManoPrivadaDock
-        fase={estadoSala.fase}
-        manoPrivada={estadoSala.miManoPrivada}
-        cartaPiramideActual={cartaPiramideActual}
-        permisos={estadoSala.permisosCliente}
-        onDescartar={descartarCartas}
-      />
+      {/* ZONA INFERIOR: mano privada oculta en modo Smart TV; protagonismo total en modo Mando */}
+      {!esTv && (
+        <ManoPrivadaDock
+          fase={estadoSala.fase}
+          manoPrivada={estadoSala.miManoPrivada}
+          cartaPiramideActual={cartaPiramideActual}
+          permisos={estadoSala.permisosCliente}
+          viewMode={viewMode}
+          onDescartar={descartarCartas}
+        />
+      )}
     </div>
   );
 };

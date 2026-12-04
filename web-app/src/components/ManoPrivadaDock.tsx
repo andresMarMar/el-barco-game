@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { EyeOff, Flame, Sparkles, Swords } from "lucide-react";
+import { EyeOff, Flame, Gamepad2, Sparkles, Swords } from "lucide-react";
 import type {
   CartaDto,
   CartaPiramideDto,
@@ -7,6 +7,7 @@ import type {
   PermisosClienteDto,
 } from "../types/protocol";
 import { HAPTIC, vibrarSeguro } from "../utils/haptics";
+import type { ViewMode } from "../utils/viewMode";
 import { SpanishCard } from "./SpanishCard";
 
 interface ManoPrivadaDockProps {
@@ -14,6 +15,7 @@ interface ManoPrivadaDockProps {
   manoPrivada: CartaDto[];
   cartaPiramideActual: CartaPiramideDto | null;
   permisos: PermisosClienteDto;
+  viewMode?: ViewMode;
   onDescartar: (idsCartas: string[]) => void;
 }
 
@@ -22,6 +24,7 @@ export const ManoPrivadaDock: React.FC<ManoPrivadaDockProps> = ({
   manoPrivada,
   cartaPiramideActual,
   permisos,
+  viewMode = "standard",
   onDescartar,
 }) => {
   const [seleccionadas, setSeleccionadas] = useState<string[]>([]);
@@ -37,6 +40,8 @@ export const ManoPrivadaDock: React.FC<ManoPrivadaDockProps> = ({
     );
   };
 
+  const esController = viewMode === "controller";
+
   const puedeDescartarFase =
     fase === "PIRAMIDE" &&
     permisos.puedoAccionar &&
@@ -50,16 +55,28 @@ export const ManoPrivadaDock: React.FC<ManoPrivadaDockProps> = ({
     seleccionadas.length * (cartaPiramideActual?.tragosAsignados ?? 0);
 
   const esCompacta = fase === "SIN_INICIAR" || fase === "FINALIZADO";
+  const protagonismoMando = esController && fase === "PIRAMIDE";
 
   return (
-    <footer className="sticky bottom-0 z-30 border-t border-[#FFB703]/30 bg-[#080D18]/95 px-3.5 pb-[max(0.85rem,env(safe-area-inset-bottom))] pt-2.5 shadow-[0_-14px_34px_rgba(0,0,0,0.65)] backdrop-blur-md">
-      <div className="mx-auto max-w-4xl space-y-2.5">
+    <footer
+      className={[
+        "sticky bottom-0 z-30 border-t bg-[#080D18]/96 px-3.5 pb-[max(0.95rem,env(safe-area-inset-bottom))] backdrop-blur-md",
+        protagonismoMando
+          ? "border-[#FFB703]/55 pt-4 shadow-[0_-18px_44px_rgba(0,0,0,0.8)]"
+          : "border-[#FFB703]/30 pt-2.5 shadow-[0_-14px_34px_rgba(0,0,0,0.65)]",
+      ].join(" ")}
+    >
+      <div className={`mx-auto space-y-3 ${esController ? "max-w-md" : "max-w-4xl"}`}>
         {/* Cabecera del dock privado */}
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-[0.12em] text-[#FFD166]">
-              <EyeOff className="h-3.5 w-3.5 text-[#FFB703]" />
-              Tu mano privada
+              {esController ? (
+                <Gamepad2 className="h-3.5 w-3.5 text-[#FFB703]" />
+              ) : (
+                <EyeOff className="h-3.5 w-3.5 text-[#FFB703]" />
+              )}
+              {esController ? "Mando · Tu mano privada" : "Tu mano privada"}
             </span>
             <span className="rounded-md border border-[#283956] bg-[#111A2B] px-1.5 py-0.5 font-mono text-[10px] font-black text-amber-100 tabular-nums">
               {manoPrivada.length}
@@ -90,13 +107,20 @@ export const ManoPrivadaDock: React.FC<ManoPrivadaDockProps> = ({
 
         {/* Cartas privadas del jugador */}
         {manoPrivada.length === 0 ? (
-          <p className={`text-center text-xs text-slate-400 ${esCompacta ? "py-0.5" : "py-2"}`}>
+          <p className={`text-center text-xs text-slate-400 ${esCompacta ? "py-0.5" : "py-3"}`}>
             {fase === "SIN_INICIAR"
               ? "Tus cartas privadas aparecerán aquí cuando comience la partida."
               : "¡Mano vacía! Sin cartas restantes."}
           </p>
         ) : (
-          <div className="no-scrollbar flex items-end justify-start gap-2.5 overflow-x-auto px-0.5 pb-1 pt-2.5 sm:justify-center">
+          <div
+            className={[
+              "no-scrollbar flex items-end overflow-x-auto px-1 pb-1.5 pt-3",
+              protagonismoMando
+                ? "justify-center gap-3 py-3"
+                : "justify-start gap-2.5 sm:justify-center",
+            ].join(" ")}
+          >
             {manoPrivada.map((carta) => {
               const coincide =
                 puedeDescartarFase && carta.numero === cartaPiramideActual?.carta?.numero;
@@ -104,14 +128,14 @@ export const ManoPrivadaDock: React.FC<ManoPrivadaDockProps> = ({
               return (
                 <div key={carta.id} className="relative flex flex-col items-center">
                   {coincide && !estaSeleccionada && (
-                    <span className="pointer-events-none absolute -top-2.5 z-20 rounded-full border border-[#06D6A0] bg-[#070B13] px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider text-[#6FFFE0] shadow">
+                    <span className="pointer-events-none absolute -top-2.5 z-20 rounded-full border border-[#06D6A0] bg-[#070B13] px-2 py-0.5 text-[9px] font-black uppercase tracking-wider text-[#6FFFE0] shadow">
                       ¡Toca!
                     </span>
                   )}
                   <SpanishCard
                     carta={carta}
                     isFaceUp
-                    size="sm"
+                    size={protagonismoMando ? "md" : "sm"}
                     selected={estaSeleccionada}
                     highlighted={coincide && !estaSeleccionada}
                     disabled={!coincide}
@@ -132,7 +156,10 @@ export const ManoPrivadaDock: React.FC<ManoPrivadaDockProps> = ({
               onDescartar(seleccionadas);
               setSeleccionadas([]);
             }}
-            className="animate-subtle-rise flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#FFD166] via-[#FFB703] to-[#E59A00] px-4 py-3 text-xs font-black uppercase tracking-[0.12em] text-[#070B13] shadow-[0_10px_24px_-6px_rgba(255,183,3,0.6)] transition-transform active:scale-[0.98]"
+            className={[
+              "animate-subtle-rise flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#FFD166] via-[#FFB703] to-[#E59A00] px-4 font-black uppercase tracking-[0.12em] text-[#070B13] shadow-[0_10px_24px_-6px_rgba(255,183,3,0.6)] transition-transform active:scale-[0.98]",
+              protagonismoMando ? "min-h-[56px] py-3.5 text-sm" : "min-h-[48px] py-3 text-xs",
+            ].join(" ")}
           >
             <Flame className="h-4 w-4" />
             Descartar ({seleccionadas.length}) · Repartir {tragosCalculados}{" "}
