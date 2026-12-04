@@ -285,4 +285,54 @@ describe("Rol espectador Smart TV — máximo 1 por sala y exclusión total del 
     expect(dtoTv?.tragosTotales).toBe(0);
     expect(dtoTv?.cantidadCartasMano).toBe(0);
   });
+
+  it("excluye a la Smart TV del desempate y El Barco incluso si todos los jugadores quedan empatados con 0 cartas", () => {
+    const manager = new RoomManager(() => 0.35);
+    const ana = manager.crearSala("Ana", "JUGADOR");
+    const carlos = manager.unirseSala(ana.codigoSala, "Carlos", "JUGADOR");
+    const tv = manager.unirseSala(ana.codigoSala, "Smart TV", "ESPECTADOR_TV");
+
+    manager.iniciarPartida(ana.codigoSala, ana.jugadorId, 4);
+
+    // Destapamos las 15 cartas descartando cualquier coincidencia y repartiendo solo entre jugadores activos
+    for (let i = 0; i < 15; i++) {
+      manager.destaparCartaPiramide(ana.codigoSala, ana.jugadorId);
+      const estadoAna = manager.construirEstadoParaCliente(ana.codigoSala, ana.jugadorId);
+      const cartaActiva =
+        estadoAna.tableroPiramide?.cartas[estadoAna.tableroPiramide.indiceCartaActual]?.carta;
+      if (!cartaActiva) continue;
+
+      for (const idJugador of [ana.jugadorId, carlos.jugadorId]) {
+        const vista = manager.construirEstadoParaCliente(ana.codigoSala, idJugador);
+        const idsCoinc = vista.miManoPrivada
+          .filter((c) => c.numero === cartaActiva.numero)
+          .map((c) => c.id);
+        if (idsCoinc.length > 0) {
+          manager.descartarCartas(ana.codigoSala, idJugador, idsCoinc);
+          const pend =
+            manager.construirEstadoParaCliente(ana.codigoSala, idJugador)
+              .tragosPendientesPorJugador[idJugador] ?? 0;
+          const otroId = idJugador === ana.jugadorId ? carlos.jugadorId : ana.jugadorId;
+          if (pend > 0) {
+            manager.repartirTragos(ana.codigoSala, idJugador, { [otroId]: pend });
+          }
+        }
+      }
+    }
+
+    // Cerramos la pirámide (16º paso)
+    manager.destaparCartaPiramide(ana.codigoSala, ana.jugadorId);
+    const trasCierre = manager.construirEstadoParaCliente(ana.codigoSala, tv.jugadorId);
+
+    expect(trasCierre.miRol).toBe("ESPECTADOR_TV");
+    expect(trasCierre.permisosCliente).toEqual({
+      puedoAccionar: false,
+      debeSacarDesempate: false,
+    });
+    if (trasCierre.fase === "DESEMPATE") {
+      expect(trasCierre.desempate?.contendientesIds).not.toContain(tv.jugadorId);
+    } else {
+      expect(trasCierre.tableroBarco?.jugadorEnBarcoId).not.toBe(tv.jugadorId);
+    }
+  });
 });

@@ -414,96 +414,89 @@ export const PiramideBoard: React.FC<PiramideBoardProps> = ({
   }
 
   // ─────────────── MODO ESTÁNDAR ('standard') Y TABLERO SMART TV ('tv') ───────────────
-  const renderSpotlightYControles = () => (
-    <div className="space-y-3">
-      {/* Tarjeta de Carta Activa */}
-      <div
-        className={[
-          "tavern-panel rounded-3xl border transition-colors",
-          esTv ? "p-5" : "p-3.5",
-          coincidenciasActivas > 0
-            ? "border-[#06D6A0]/70"
-            : cartaActual?.revelada
-              ? "border-[#FFB703]/45"
-              : "border-[#283956]",
-        ].join(" ")}
-      >
-        {cartaActual?.revelada && cartaActual.carta ? (
-          <div className="space-y-3">
-            <div className={`flex items-center ${esTv ? "flex-col gap-3 text-center" : "gap-3"}`}>
-              <SpanishCard
-                carta={cartaActual.carta}
-                isFaceUp
-                size={esTv ? "lg" : "sm"}
-                activeFocus={coincidenciasActivas === 0}
-                highlighted={coincidenciasActivas > 0}
-              />
-              <div className={`min-w-0 ${esTv ? "w-full" : "flex-1"}`}>
-                <div className={`flex flex-wrap items-center gap-1.5 ${esTv ? "justify-center" : ""}`}>
-                  <span className="rounded-md bg-[#FFB703]/20 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-[#FFD166]">
-                    Fila {cartaActual.fila} · {ETIQUETA_FILA[cartaActual.fila]}
-                  </span>
-                </div>
-                <p
-                  className={[
-                    "mt-1 truncate font-display font-black text-white",
-                    esTv ? "text-2xl" : "text-base sm:text-lg",
-                  ].join(" ")}
-                >
-                  {nombreLegibleCarta(cartaActual.carta)}
-                </p>
-                <p className={`mt-0.5 leading-snug text-slate-300 ${esTv ? "text-xs" : "text-[11px]"}`}>
-                  Valor{" "}
-                  <strong className="text-[#FFD166]">
-                    {nombreValorCarta(cartaActual.carta.numero)} ({cartaActual.carta.numero})
-                  </strong>{" "}
-                  · cada carta echada reparte{" "}
-                  <strong className="text-rose-300">
-                    {cartaActual.tragosAsignados}{" "}
-                    {cartaActual.tragosAsignados === 1 ? "trago" : "tragos"}
-                  </strong>
-                  .
-                </p>
-              </div>
-              <PulsingDrinkBadge drinkCount={cartaActual.tragosAsignados} />
-            </div>
-
-            {coincidenciasActivas > 0 && (
-              <div className="animate-subtle-rise flex items-center justify-between gap-2 rounded-2xl border border-[#06D6A0]/55 bg-[#06D6A0]/15 px-3 py-2 text-xs font-bold text-[#6FFFE0]">
-                <span className="flex items-center gap-1.5">
-                  <Sparkles className="h-4 w-4 shrink-0 text-[#06D6A0]" />
-                  ¡Tienes {coincidenciasActivas}{" "}
-                  {coincidenciasActivas === 1 ? "carta coincidente" : "cartas coincidentes"} en tu
-                  mano!
-                </span>
-                <span className="shrink-0 font-mono text-[11px] font-black text-white">
-                  Hasta {coincidenciasActivas * cartaActual.tragosAsignados}t
+  const renderTarjetaCartaActiva = () => (
+    <div
+      className={[
+        "tavern-panel rounded-3xl border transition-colors",
+        esTv ? "px-5 py-3.5" : "p-3.5",
+        coincidenciasActivas > 0
+          ? "border-[#06D6A0]/70"
+          : cartaActual?.revelada
+            ? "border-[#FFB703]/45"
+            : "border-[#283956]",
+      ].join(" ")}
+    >
+      {cartaActual?.revelada && cartaActual.carta ? (
+        <div className="space-y-2.5">
+          <div className="flex items-center gap-3.5">
+            <SpanishCard
+              carta={cartaActual.carta}
+              isFaceUp
+              size={esTv ? "sm" : "xs"}
+              activeFocus={coincidenciasActivas === 0}
+              highlighted={coincidenciasActivas > 0}
+            />
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="rounded-md bg-[#FFB703]/20 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-[#FFD166]">
+                  Fila {cartaActual.fila} · {ETIQUETA_FILA[cartaActual.fila]}
                 </span>
               </div>
-            )}
-          </div>
-        ) : (
-          <div className="flex items-center gap-3 py-1">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-[#FFB703]/35 bg-[#070B13] text-[#FFB703]">
-              <ArrowUp className="h-5 w-5" />
-            </div>
-            <div>
-              <p className="text-xs font-extrabold uppercase tracking-wider text-[#FFD166]">
-                La Pirámide · 5 Filas / 15 Cartas
+              <p
+                className={[
+                  "mt-1 truncate font-display font-black text-white",
+                  esTv ? "text-xl xl:text-2xl" : "text-base sm:text-lg",
+                ].join(" ")}
+              >
+                {nombreLegibleCarta(cartaActual.carta)}
               </p>
-              <p className="mt-0.5 text-xs text-slate-300">
-                Se destapa de <strong className="text-white">Fila 5 (1 trago)</strong> hacia{" "}
-                <strong className="text-[#FFD166]">Fila 1 (5 tragos)</strong>. El capitán levanta la
-                primera carta.
+              <p className={`mt-0.5 leading-snug text-slate-300 ${esTv ? "text-xs sm:text-sm" : "text-[11px]"}`}>
+                Valor{" "}
+                <strong className="text-[#FFD166]">
+                  {nombreValorCarta(cartaActual.carta.numero)} ({cartaActual.carta.numero})
+                </strong>{" "}
+                · cada carta echada reparte{" "}
+                <strong className="text-rose-300">
+                  {cartaActual.tragosAsignados}{" "}
+                  {cartaActual.tragosAsignados === 1 ? "trago" : "tragos"}
+                </strong>
+                .
               </p>
             </div>
+            <PulsingDrinkBadge drinkCount={cartaActual.tragosAsignados} />
           </div>
-        )}
-      </div>
 
-      {renderTragosPendientes()}
-
-      {(!esTv || (puedoDestapar && !esEspectadorTv)) && renderBotonDestapar()}
+          {coincidenciasActivas > 0 && (
+            <div className="animate-subtle-rise flex items-center justify-between gap-2 rounded-2xl border border-[#06D6A0]/55 bg-[#06D6A0]/15 px-3 py-2 text-xs font-bold text-[#6FFFE0]">
+              <span className="flex items-center gap-1.5">
+                <Sparkles className="h-4 w-4 shrink-0 text-[#06D6A0]" />
+                ¡Tienes {coincidenciasActivas}{" "}
+                {coincidenciasActivas === 1 ? "carta coincidente" : "cartas coincidentes"} en tu
+                mano!
+              </span>
+              <span className="shrink-0 font-mono text-[11px] font-black text-white">
+                Hasta {coincidenciasActivas * cartaActual.tragosAsignados}t
+              </span>
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="flex items-center gap-3 py-1">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-[#FFB703]/35 bg-[#070B13] text-[#FFB703]">
+            <ArrowUp className="h-5 w-5" />
+          </div>
+          <div>
+            <p className="text-xs font-extrabold uppercase tracking-wider text-[#FFD166]">
+              La Pirámide · 5 Filas / 15 Cartas
+            </p>
+            <p className={`mt-0.5 text-slate-300 ${esTv ? "text-xs sm:text-sm" : "text-xs"}`}>
+              Se destapa de <strong className="text-white">Fila 5 (1 trago)</strong> hacia{" "}
+              <strong className="text-[#FFD166]">Fila 1 (5 tragos)</strong>. El capitán levanta la
+              primera carta desde su móvil.
+            </p>
+          </div>
+        </div>
+      )}
     </div>
   );
 
@@ -543,134 +536,132 @@ export const PiramideBoard: React.FC<PiramideBoardProps> = ({
         />
       </div>
 
-      <div
+      {/* Carta activa destacada */}
+      {renderTarjetaCartaActiva()}
+
+      {/* Tablero triangular de 5 filas / 15 cartas */}
+      <section
+        aria-label="Tablero de la Pirámide de 5 filas"
         className={[
-          "grid grid-cols-1 gap-4 lg:items-start",
-          esTv ? "lg:grid-cols-[1.45fr_0.55fr] lg:gap-6" : "lg:grid-cols-[1.2fr_0.8fr]",
+          "tavern-panel rounded-3xl border border-[#FFB703]/25",
+          esTv ? "px-3 py-4 sm:p-5" : "px-2.5 py-3.5 sm:p-5",
         ].join(" ")}
       >
-        {/* Tablero triangular de 5 filas / 15 cartas */}
-        <section
-          aria-label="Tablero de la Pirámide de 5 filas"
-          className={[
-            "tavern-panel rounded-3xl border border-[#FFB703]/25",
-            esTv ? "px-3 py-4 sm:p-6" : "px-2.5 py-3.5 sm:p-5",
-          ].join(" ")}
-        >
-          <div className="mb-2.5 flex items-center justify-between px-1 text-[10px] font-extrabold uppercase tracking-[0.16em] text-slate-400">
-            <span>Cima · 5 tragos</span>
-            <span>Orden: F5 ↑ F1</span>
-          </div>
+        <div className="mb-2.5 flex items-center justify-between px-1 text-[10px] font-extrabold uppercase tracking-[0.16em] text-slate-400">
+          <span>Cima · 5 tragos</span>
+          <span>Orden: F5 ↑ F1</span>
+        </div>
 
-          <div className={`flex flex-col items-stretch ${esTv ? "gap-2 sm:gap-2.5" : "gap-1.5 sm:gap-2"}`}>
-            {porFila.map(({ fila, tragos, cartas }) => {
-              const activa = cartaActual?.fila === fila;
-              const filaCompletada = cartas.every((c) => c.revelada) && !activa;
-              const esCima = fila === 1;
+        <div className={`flex flex-col items-stretch ${esTv ? "gap-2 sm:gap-2.5" : "gap-1.5 sm:gap-2"}`}>
+          {porFila.map(({ fila, tragos, cartas }) => {
+            const activa = cartaActual?.fila === fila;
+            const filaCompletada = cartas.every((c) => c.revelada) && !activa;
+            const esCima = fila === 1;
 
-              return (
+            return (
+              <div
+                key={fila}
+                className={[
+                  "relative flex items-center justify-center rounded-2xl border transition-colors",
+                  esTv ? "px-2.5 py-2 sm:px-4 sm:py-2.5" : "px-1.5 py-1.5 sm:px-3 sm:py-2",
+                  activa
+                    ? "border-[#FFB703]/75 bg-gradient-to-r from-[#FFB703]/16 via-[#FFB703]/10 to-[#FFB703]/16 shadow-[inset_0_1px_0_rgba(255,215,128,0.22)]"
+                    : esCima
+                      ? "border-[#EF233C]/35 bg-[#EF233C]/[0.06]"
+                      : filaCompletada
+                        ? "border-[#23324D]/60 bg-[#0A1120]/45"
+                        : "border-[#1D2B44]/75 bg-[#0A1120]/65",
+                ].join(" ")}
+              >
+                {/* Etiqueta de fila y multiplicador de tragos */}
                 <div
-                  key={fila}
                   className={[
-                    "relative flex items-center justify-center rounded-2xl border transition-colors",
-                    esTv ? "px-2.5 py-2 sm:px-4 sm:py-2.5" : "px-1.5 py-1.5 sm:px-3 sm:py-2",
+                    "flex shrink-0 flex-col items-center justify-center rounded-xl border text-center",
+                    esTv
+                      ? "mr-2.5 min-w-[54px] px-2.5 py-1.5 sm:mr-4 sm:min-w-[74px]"
+                      : "mr-1.5 px-1.5 py-1 sm:mr-3 sm:min-w-[56px] sm:px-2",
                     activa
-                      ? "border-[#FFB703]/75 bg-gradient-to-r from-[#FFB703]/16 via-[#FFB703]/10 to-[#FFB703]/16 shadow-[inset_0_1px_0_rgba(255,215,128,0.22)]"
+                      ? "border-[#FFD166] bg-[#FFB703] text-[#070B13] shadow"
                       : esCima
-                        ? "border-[#EF233C]/35 bg-[#EF233C]/[0.06]"
-                        : filaCompletada
-                          ? "border-[#23324D]/60 bg-[#0A1120]/45"
-                          : "border-[#1D2B44]/75 bg-[#0A1120]/65",
+                        ? "border-[#EF233C]/55 bg-[#EF233C]/20 text-rose-200"
+                        : "border-[#283956] bg-[#0D1626] text-slate-300",
                   ].join(" ")}
                 >
-                  {/* Etiqueta de fila y multiplicador de tragos */}
-                  <div
-                    className={[
-                      "flex shrink-0 flex-col items-center justify-center rounded-xl border text-center",
-                      esTv
-                        ? "mr-2.5 min-w-[54px] px-2.5 py-1.5 sm:mr-4 sm:min-w-[74px]"
-                        : "mr-1.5 px-1.5 py-1 sm:mr-3 sm:min-w-[56px] sm:px-2",
-                      activa
-                        ? "border-[#FFD166] bg-[#FFB703] text-[#070B13] shadow"
-                        : esCima
-                          ? "border-[#EF233C]/55 bg-[#EF233C]/20 text-rose-200"
-                          : "border-[#283956] bg-[#0D1626] text-slate-300",
-                    ].join(" ")}
+                  <span className={`font-black uppercase leading-none opacity-85 ${esTv ? "text-[10px]" : "text-[9px]"}`}>
+                    Fila {fila}
+                  </span>
+                  <span
+                    className={`mt-0.5 font-mono font-black leading-none tabular-nums ${
+                      esTv ? "text-sm sm:text-base" : "text-[11px]"
+                    }`}
                   >
-                    <span className={`font-black uppercase leading-none opacity-85 ${esTv ? "text-[10px]" : "text-[9px]"}`}>
-                      Fila {fila}
-                    </span>
-                    <span
-                      className={`mt-0.5 font-mono font-black leading-none tabular-nums ${
-                        esTv ? "text-sm sm:text-base" : "text-[11px]"
-                      }`}
-                    >
-                      ×{tragos}
-                    </span>
-                  </div>
-
-                  {/* Cartas de la fila */}
-                  <div className={`flex flex-1 items-center justify-center ${esTv ? "gap-1.5 sm:gap-3" : "gap-1 sm:gap-2"}`}>
-                    {cartas.map((c) => {
-                      const esActual =
-                        cartaActual?.fila === c.fila && cartaActual?.posicion === c.posicion;
-                      const coincideConMiMano =
-                        mostrarCoincidenciasPrivadas &&
-                        Boolean(c.revelada && c.carta && numerosEnMiMano.has(c.carta.numero));
-                      const esCoincidenciaActiva = esActual && coincideConMiMano;
-
-                      return (
-                        <div key={`${c.fila}-${c.posicion}`} className="relative">
-                          <SpanishCard
-                            carta={c.carta}
-                            isFaceUp={c.revelada}
-                            size={esTv ? "tv" : "xs"}
-                            activeFocus={esActual && !esCoincidenciaActiva}
-                            highlighted={esCoincidenciaActiva}
-                          />
-
-                          {/* Marca visual de coincidencia con miManoPrivada (solo en modo jugador) */}
-                          {coincideConMiMano && (
-                            <span
-                              title="Coincide con una carta de tu mano privada"
-                              className={[
-                                "pointer-events-none absolute -right-1 -top-1.5 z-20 flex items-center justify-center rounded-full border font-black shadow",
-                                esActual
-                                  ? "border-[#070B13] bg-[#06D6A0] px-1.5 py-0.5 text-[8px] uppercase tracking-wider text-[#070B13]"
-                                  : "h-3.5 w-3.5 border-[#070B13] bg-[#06D6A0]/85 text-[8px] text-[#070B13]",
-                              ].join(" ")}
-                            >
-                              {esActual ? "Tuya" : "•"}
-                            </span>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
+                    ×{tragos}
+                  </span>
                 </div>
-              );
-            })}
-          </div>
 
-          <div className="mt-2.5 flex items-center justify-between px-1 text-[10px] font-bold text-slate-400">
-            <span>Base · Fila 5 (1 trago)</span>
-            {mostrarCoincidenciasPrivadas ? (
-              <span className="inline-flex items-center gap-1 text-[#06D6A0]">
-                <span className="h-2 w-2 rounded-full bg-[#06D6A0]" />
-                Coincidencia con tu mano
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1 text-[#FFD166]">
-                <Tv className="h-3 w-3" />
-                Vista panorámica Smart TV
-              </span>
-            )}
-          </div>
-        </section>
+                {/* Cartas de la fila */}
+                <div className={`flex flex-1 items-center justify-center ${esTv ? "gap-1.5 sm:gap-3" : "gap-1 sm:gap-2"}`}>
+                  {cartas.map((c) => {
+                    const esActual =
+                      cartaActual?.fila === c.fila && cartaActual?.posicion === c.posicion;
+                    const coincideConMiMano =
+                      mostrarCoincidenciasPrivadas &&
+                      Boolean(c.revelada && c.carta && numerosEnMiMano.has(c.carta.numero));
+                    const esCoincidenciaActiva = esActual && coincideConMiMano;
 
-        {/* Panel derecho / inferior: Carta activa, tragos pendientes y botón de destape */}
-        {renderSpotlightYControles()}
-      </div>
+                    return (
+                      <div key={`${c.fila}-${c.posicion}`} className="relative">
+                        <SpanishCard
+                          carta={c.carta}
+                          isFaceUp={c.revelada}
+                          size={esTv ? "tv" : "xs"}
+                          activeFocus={esActual && !esCoincidenciaActiva}
+                          highlighted={esCoincidenciaActiva}
+                        />
+
+                        {/* Marca visual de coincidencia con miManoPrivada (solo en modo jugador) */}
+                        {coincideConMiMano && (
+                          <span
+                            title="Coincide con una carta de tu mano privada"
+                            className={[
+                              "pointer-events-none absolute -right-1 -top-1.5 z-20 flex items-center justify-center rounded-full border font-black shadow",
+                              esActual
+                                ? "border-[#070B13] bg-[#06D6A0] px-1.5 py-0.5 text-[8px] uppercase tracking-wider text-[#070B13]"
+                                : "h-3.5 w-3.5 border-[#070B13] bg-[#06D6A0]/85 text-[8px] text-[#070B13]",
+                            ].join(" ")}
+                          >
+                            {esActual ? "Tuya" : "•"}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="mt-2.5 flex items-center justify-between px-1 text-[10px] font-bold text-slate-400">
+          <span>Base · Fila 5 (1 trago)</span>
+          {mostrarCoincidenciasPrivadas ? (
+            <span className="inline-flex items-center gap-1 text-[#06D6A0]">
+              <span className="h-2 w-2 rounded-full bg-[#06D6A0]" />
+              Coincidencia con tu mano
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1 text-[#FFD166]">
+              <Tv className="h-3 w-3" />
+              Vista panorámica Smart TV
+            </span>
+          )}
+        </div>
+      </section>
+
+      {/* Tragos pendientes y botón de destape en zona inferior ergonómica */}
+      {renderTragosPendientes()}
+
+      {(!esTv || (puedoDestapar && !esEspectadorTv)) && renderBotonDestapar()}
 
       {renderModalReparto()}
     </div>

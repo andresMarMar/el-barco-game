@@ -3,12 +3,10 @@ import {
   Anchor,
   Check,
   Copy,
-  Crown,
   LogOut,
   QrCode,
   RefreshCw,
   Trophy,
-  Tv,
   Wifi,
   WifiOff,
 } from "lucide-react";
@@ -20,6 +18,7 @@ import { DrinkAlertBanner, type DrinkAlertState } from "./components/DrinkAlertB
 import { LobbyView } from "./components/LobbyView";
 import { ManoPrivadaDock } from "./components/ManoPrivadaDock";
 import { PiramideBoard } from "./components/PiramideBoard";
+import { PlayerStatsBoard } from "./components/PlayerStatsBoard";
 import { PulsingDrinkBadge } from "./components/PulsingDrinkBadge";
 import { SpanishCard } from "./components/SpanishCard";
 import { ViewModeSelector } from "./components/ViewModeSelector";
@@ -256,10 +255,9 @@ export const App: React.FC = () => {
 
   const esTv = soyEspectadorTv || effectiveViewMode === "tv";
   const esController = !esTv && effectiveViewMode === "controller";
+  const mostrarSidebarEstadisticas = !esController && estadoSala.fase !== "SIN_INICIAR";
 
   const jugadoresActivos = estadoSala.jugadores.filter((j) => !esJugadorEspectadorTv(j));
-  const smartTvConectada =
-    estadoSala.jugadores.find((j) => esJugadorEspectadorTv(j) && j.conectado) ?? null;
 
   const cartaPiramideActual =
     estadoSala.tableroPiramide && estadoSala.tableroPiramide.indiceCartaActual >= 0
@@ -287,13 +285,44 @@ export const App: React.FC = () => {
     ? "max-w-[1440px]"
     : esController
       ? "max-w-md"
-      : "max-w-4xl";
+      : mostrarSidebarEstadisticas
+        ? "max-w-6xl"
+        : "max-w-4xl";
+
+  const tarjetaQrPermanenteTv = (
+    <div
+      aria-label="Código y QR de sala permanente para Smart TV"
+      className="tavern-panel flex items-center justify-between gap-3 rounded-3xl border border-[#FFB703]/50 p-3.5"
+    >
+      <div className="rounded-xl border-2 border-[#FFD166]/80 bg-white p-1.5 shadow">
+        <QRCodeSVG
+          value={enlaceInvitacion}
+          size={84}
+          bgColor="#FFFFFF"
+          fgColor="#070B13"
+          level="M"
+        />
+      </div>
+      <div className="min-w-0 flex-1 pr-1 text-left">
+        <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-[0.16em] text-[#FFD166]">
+          <QrCode className="h-3 w-3" />
+          Sala en directo
+        </span>
+        <p className="mt-0.5 font-mono text-2xl font-black tracking-[0.28em] text-white xl:text-3xl">
+          {estadoSala.codigoSala}
+        </p>
+        <p className="text-[11px] font-semibold text-slate-400">
+          Smart TV · Espectador (1/1)
+        </p>
+      </div>
+    </div>
+  );
 
   return (
     <div className="tavern-deck-bg flex min-h-[100dvh] w-full flex-col overflow-x-hidden text-amber-50/95">
       <div className="tavern-lantern-glow" aria-hidden="true" />
 
-      {/* Cabecera náutica fija con código de sala, conexión, selector de vista y tripulación */}
+      {/* Cabecera náutica fija con código de sala, conexión, selector de vista y tira móvil (< 1024px) */}
       <header className="sticky top-0 z-30 border-b border-[#FFB703]/22 bg-[#080D18]/92 px-3.5 pb-2.5 pt-[max(0.65rem,env(safe-area-inset-top))] backdrop-blur-md">
         <div className={`mx-auto space-y-2 ${anchoContenedor}`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -373,69 +402,18 @@ export const App: React.FC = () => {
             </div>
           </div>
 
-          {/* Tira de jugadores activos sincronizados + indicador de Smart TV si está conectada */}
-          <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
-            {esTv && (
-              <span className="inline-flex shrink-0 items-center rounded-xl border border-[#FFB703]/35 bg-[#0C1320] px-2.5 py-1 font-mono text-[11px] font-black text-[#FFD166] tabular-nums">
-                {jugadoresActivos.length}/10
-              </span>
-            )}
-            {smartTvConectada && !esTv && (
-              <span
-                title={`Pantalla espectadora activa: ${smartTvConectada.nombre}`}
-                className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-[#FFB703]/45 bg-[#FFB703]/12 px-2 py-1 text-[10px] font-extrabold text-[#FFD166]"
-              >
-                <Tv className="h-3 w-3 text-[#FFB703]" />
-                TV
-              </span>
-            )}
-            {jugadoresActivos.map((j) => {
-              const activo = j.id === estadoSala.jugadorActivoId;
-              const esYo = j.id === estadoSala.miJugadorId;
-              return (
-                <div
-                  key={j.id}
-                  className={[
-                    "inline-flex shrink-0 items-center gap-1.5 rounded-xl border font-bold transition-colors",
-                    esTv ? "px-3 py-1.5 text-xs" : "px-2.5 py-1 text-[11px]",
-                    activo
-                      ? "border-[#FFB703] bg-gradient-to-b from-[#FFD166] to-[#F59E0B] text-[#070B13] shadow"
-                      : esYo && !esTv
-                        ? "border-[#FFB703]/45 bg-[#162238] text-amber-50"
-                        : "border-[#23324D] bg-[#0E1627] text-slate-200",
-                    !j.conectado ? "opacity-45" : "",
-                  ].join(" ")}
-                >
-                  {j.esHost && <Crown className="h-3 w-3 shrink-0" />}
-                  <span className={esTv ? "max-w-[140px] truncate" : "max-w-[96px] truncate"}>
-                    {j.nombre}
-                    {esYo && !esTv ? " (Tú)" : ""}
-                  </span>
-                  <span
-                    className={`font-mono text-[10px] tabular-nums ${
-                      activo ? "text-[#070B13]/80" : "text-slate-400"
-                    }`}
-                  >
-                    {j.cantidadCartasMano}c
-                  </span>
-                  <span
-                    className={[
-                      "rounded-md px-1 py-0.5 font-mono text-[10px] font-black tabular-nums",
-                      j.tragosTotales > 0
-                        ? activo
-                          ? "bg-[#070B13]/20 text-[#070B13]"
-                          : "bg-[#EF233C]/25 text-[#FDA4AF]"
-                        : activo
-                          ? "bg-[#070B13]/15 text-[#070B13]/80"
-                          : "bg-[#1A263D] text-slate-400",
-                    ].join(" ")}
-                  >
-                    {j.tragosTotales}t
-                  </span>
-                </div>
-              );
-            })}
-          </div>
+          {/* Tira compacta de estadísticas para móviles (< 1024px) y lobby/mando */}
+          <PlayerStatsBoard
+            jugadores={estadoSala.jugadores}
+            miJugadorId={estadoSala.miJugadorId}
+            jugadorActivoId={estadoSala.jugadorActivoId}
+            jugadorEnBarcoId={estadoSala.tableroBarco?.jugadorEnBarcoId ?? null}
+            tragosPendientesPorJugador={estadoSala.tragosPendientesPorJugador}
+            fase={estadoSala.fase}
+            esTv={esTv}
+            variant="strip"
+            className={mostrarSidebarEstadisticas ? "lg:hidden" : ""}
+          />
         </div>
       </header>
 
@@ -458,208 +436,209 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      {/* ZONA PRINCIPAL: tablero sincronizado adaptado a rol y ViewMode */}
+      {/* ZONA PRINCIPAL: tablero sincronizado + barra lateral de estadísticas (>= 1024px) */}
       <main
         className={[
-          "relative z-10 mx-auto w-full flex-1 px-3.5 py-4 sm:px-5",
+          "relative z-10 mx-auto w-full flex-1 px-3.5 py-4 sm:px-5 sm:py-6",
           anchoContenedor,
-          esTv
-            ? "flex flex-col justify-center sm:py-6 lg:px-8 lg:pb-28"
-            : "sm:py-6",
+          esTv ? "lg:px-8" : "",
         ].join(" ")}
       >
-        {estadoSala.fase === "SIN_INICIAR" && (
-          <LobbyView
-            codigoSala={estadoSala.codigoSala}
-            enlaceInvitacion={enlaceInvitacion}
-            jugadores={estadoSala.jugadores}
-            miJugadorId={estadoSala.miJugadorId}
-            esHost={Boolean(miJugador?.esHost) && !soyEspectadorTv}
-            soyEspectadorTv={soyEspectadorTv}
-            smartTvOcupadaPorOtro={smartTvOcupadaPorOtro}
-            permisos={estadoSala.permisosCliente}
-            viewMode={effectiveViewMode}
-            onChangeViewMode={cambiarViewModeEnSala}
-            onIniciarPartida={iniciarPartida}
-          />
-        )}
-
-        {estadoSala.fase === "PIRAMIDE" && estadoSala.tableroPiramide && (
-          <PiramideBoard
-            tablero={estadoSala.tableroPiramide}
-            jugadores={estadoSala.jugadores}
-            miJugadorId={estadoSala.miJugadorId}
-            manoPrivada={soyEspectadorTv ? [] : estadoSala.miManoPrivada}
-            tragosPendientes={estadoSala.tragosPendientesPorJugador}
-            cartasRestantesMazo={estadoSala.cartasRestantesMazo}
-            puedoDestapar={Boolean(miJugador?.esHost) && !soyEspectadorTv}
-            esEspectadorTv={soyEspectadorTv}
-            viewMode={effectiveViewMode}
-            onDestapar={destaparCartaPiramide}
-            onRepartirTragos={repartirTragos}
-          />
-        )}
-
-        {estadoSala.fase === "DESEMPATE" && estadoSala.desempate && (
-          <ArenaDesempate
-            desempate={estadoSala.desempate}
-            jugadores={estadoSala.jugadores}
-            miJugadorId={estadoSala.miJugadorId}
-            permisos={estadoSala.permisosCliente}
-            esEspectadorTv={soyEspectadorTv}
-            viewMode={effectiveViewMode}
-            onSacarCarta={sacarCartaDesempate}
-            onConfirmarFin={confirmarFinDesempate}
-          />
-        )}
-
-        {(estadoSala.fase === "BARCO_PASO_1_PAR_IMPAR" ||
-          estadoSala.fase === "BARCO_PASO_2_ARRIBA_ABAJO" ||
-          estadoSala.fase === "BARCO_PASO_3_DENTRO_FUERA" ||
-          estadoSala.fase === "BARCO_PASO_4_PALO") &&
-          estadoSala.tableroBarco && (
-            <BarcoTrialBoard
-              fase={estadoSala.fase}
-              tablero={estadoSala.tableroBarco}
-              jugadores={estadoSala.jugadores}
-              cartasRestantesMazo={estadoSala.cartasRestantesMazo}
-              puedoAccionar={!soyEspectadorTv && estadoSala.permisosCliente.puedoAccionar}
-              esEspectadorTv={soyEspectadorTv}
-              viewMode={effectiveViewMode}
-              onResponder={responderBarco}
-            />
-          )}
-
-        {estadoSala.fase === "FINALIZADO" && (
-          <section
-            className={[
-              "tavern-panel animate-subtle-rise mx-auto space-y-5 rounded-3xl border border-[#06D6A0]/60 p-5 text-center sm:p-7",
-              esTv ? "max-w-3xl lg:p-10" : "max-w-xl",
-            ].join(" ")}
-          >
-            <div className="flex flex-col items-center">
-              <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl border border-[#06D6A0]/60 bg-[#06D6A0]/15 text-[#06D6A0] shadow-[0_0_24px_rgba(6,214,160,0.3)]">
-                <Trophy className="h-7 w-7" />
-              </div>
-              <span className="rounded-full border border-[#06D6A0]/40 bg-[#06D6A0]/15 px-3 py-0.5 text-[10px] font-black uppercase tracking-[0.18em] text-[#6FFFE0]">
-                4 de 4 superadas
-              </span>
-              <h2
-                className={`mt-2 font-display font-black text-white ${
-                  esTv ? "text-3xl sm:text-4xl" : "text-2xl sm:text-3xl"
-                }`}
-              >
-                ¡{sobrevivienteBarco} sobrevivió al Barco!
-              </h2>
-            </div>
-
-            {estadoSala.tableroBarco && estadoSala.tableroBarco.rachaBarco.length > 0 && (
-              <div className="flex items-center justify-center gap-2 sm:gap-4">
-                {estadoSala.tableroBarco.rachaBarco.map((c) => (
-                  <SpanishCard
-                    key={c.id}
-                    carta={c}
-                    isFaceUp
-                    size={esTv ? "md" : "sm"}
-                    highlighted
-                  />
-                ))}
-              </div>
+        <div
+          className={
+            mostrarSidebarEstadisticas
+              ? "grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start xl:grid-cols-[minmax(0,1fr)_360px] xl:gap-6"
+              : ""
+          }
+        >
+          {/* Columna de tablero principal */}
+          <div className="min-w-0 space-y-4">
+            {estadoSala.fase === "SIN_INICIAR" && (
+              <LobbyView
+                codigoSala={estadoSala.codigoSala}
+                enlaceInvitacion={enlaceInvitacion}
+                jugadores={estadoSala.jugadores}
+                miJugadorId={estadoSala.miJugadorId}
+                esHost={Boolean(miJugador?.esHost) && !soyEspectadorTv}
+                soyEspectadorTv={soyEspectadorTv}
+                smartTvOcupadaPorOtro={smartTvOcupadaPorOtro}
+                permisos={estadoSala.permisosCliente}
+                viewMode={effectiveViewMode}
+                onChangeViewMode={cambiarViewModeEnSala}
+                onIniciarPartida={iniciarPartida}
+              />
             )}
 
-            <div className="tavern-panel-deep space-y-2 rounded-2xl border border-[#23324D] p-4 text-left">
-              <p className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-[#FFD166]">
-                Marcador de tragos de la ronda
-              </p>
-              {[...jugadoresActivos]
-                .sort((a, b) => b.tragosTotales - a.tragosTotales)
-                .map((j, idx) => (
-                  <div
-                    key={j.id}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-[#1E2C45] bg-[#0C1320]/85 px-3 py-2 text-sm font-bold"
-                  >
-                    <span className="flex min-w-0 items-center gap-2 text-white">
-                      <span className="font-mono text-xs font-black text-slate-400">
-                        #{idx + 1}
-                      </span>
-                      <span className="truncate">
-                        {j.nombre}
-                        {j.id === estadoSala.miJugadorId && !esTv ? " (Tú)" : ""}
-                      </span>
-                    </span>
-                    <PulsingDrinkBadge drinkCount={j.tragosTotales} compact={!esTv} />
-                  </div>
-                ))}
-            </div>
+            {estadoSala.fase === "PIRAMIDE" && estadoSala.tableroPiramide && (
+              <PiramideBoard
+                tablero={estadoSala.tableroPiramide}
+                jugadores={estadoSala.jugadores}
+                miJugadorId={estadoSala.miJugadorId}
+                manoPrivada={soyEspectadorTv ? [] : estadoSala.miManoPrivada}
+                tragosPendientes={estadoSala.tragosPendientesPorJugador}
+                cartasRestantesMazo={estadoSala.cartasRestantesMazo}
+                puedoDestapar={Boolean(miJugador?.esHost) && !soyEspectadorTv}
+                esEspectadorTv={soyEspectadorTv}
+                viewMode={effectiveViewMode}
+                onDestapar={destaparCartaPiramide}
+                onRepartirTragos={repartirTragos}
+              />
+            )}
 
-            {miJugador?.esHost && !soyEspectadorTv && (
-              <div className="space-y-2.5 pt-1">
-                <div className="grid grid-cols-2 gap-2">
-                  {([4, 5] as const).map((cantidad) => (
-                    <button
-                      key={cantidad}
-                      type="button"
-                      onClick={() => {
-                        vibrarSeguro(HAPTIC.tap);
-                        setCartasNuevaRonda(cantidad);
-                      }}
-                      className={[
-                        "min-h-[40px] rounded-xl border text-xs font-extrabold transition",
-                        cartasNuevaRonda === cantidad
-                          ? "border-[#FFB703] bg-[#FFB703]/15 text-[#FFD166]"
-                          : "border-[#283956] bg-[#0B1220] text-slate-400",
-                      ].join(" ")}
-                    >
-                      {cantidad} cartas / mano
-                    </button>
-                  ))}
+            {estadoSala.fase === "DESEMPATE" && estadoSala.desempate && (
+              <ArenaDesempate
+                desempate={estadoSala.desempate}
+                jugadores={estadoSala.jugadores}
+                miJugadorId={estadoSala.miJugadorId}
+                permisos={estadoSala.permisosCliente}
+                esEspectadorTv={soyEspectadorTv}
+                viewMode={effectiveViewMode}
+                onSacarCarta={sacarCartaDesempate}
+                onConfirmarFin={confirmarFinDesempate}
+              />
+            )}
+
+            {(estadoSala.fase === "BARCO_PASO_1_PAR_IMPAR" ||
+              estadoSala.fase === "BARCO_PASO_2_ARRIBA_ABAJO" ||
+              estadoSala.fase === "BARCO_PASO_3_DENTRO_FUERA" ||
+              estadoSala.fase === "BARCO_PASO_4_PALO") &&
+              estadoSala.tableroBarco && (
+                <BarcoTrialBoard
+                  fase={estadoSala.fase}
+                  tablero={estadoSala.tableroBarco}
+                  jugadores={estadoSala.jugadores}
+                  cartasRestantesMazo={estadoSala.cartasRestantesMazo}
+                  puedoAccionar={!soyEspectadorTv && estadoSala.permisosCliente.puedoAccionar}
+                  esEspectadorTv={soyEspectadorTv}
+                  viewMode={effectiveViewMode}
+                  onResponder={responderBarco}
+                />
+              )}
+
+            {estadoSala.fase === "FINALIZADO" && (
+              <section
+                className={[
+                  "tavern-panel animate-subtle-rise mx-auto space-y-5 rounded-3xl border border-[#06D6A0]/60 p-5 text-center sm:p-7",
+                  esTv ? "max-w-3xl lg:p-10" : "max-w-xl",
+                ].join(" ")}
+              >
+                <div className="flex flex-col items-center">
+                  <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl border border-[#06D6A0]/60 bg-[#06D6A0]/15 text-[#06D6A0] shadow-[0_0_24px_rgba(6,214,160,0.3)]">
+                    <Trophy className="h-7 w-7" />
+                  </div>
+                  <span className="rounded-full border border-[#06D6A0]/40 bg-[#06D6A0]/15 px-3 py-0.5 text-[10px] font-black uppercase tracking-[0.18em] text-[#6FFFE0]">
+                    4 de 4 superadas
+                  </span>
+                  <h2
+                    className={`mt-2 font-display font-black text-white ${
+                      esTv ? "text-3xl sm:text-4xl" : "text-2xl sm:text-3xl"
+                    }`}
+                  >
+                    ¡{sobrevivienteBarco} sobrevivió al Barco!
+                  </h2>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    vibrarSeguro(HAPTIC.success);
-                    iniciarPartida(cartasNuevaRonda);
-                  }}
-                  className="flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#FFD166] via-[#FFB703] to-[#E59A00] py-3.5 text-sm font-black uppercase tracking-[0.14em] text-[#070B13] shadow-lg transition-transform active:scale-[0.98]"
-                >
-                  <Anchor className="h-4 w-4" />
-                  Jugar otra ronda ({cartasNuevaRonda} cartas)
-                </button>
-              </div>
-            )}
-          </section>
-        )}
+                {estadoSala.tableroBarco && estadoSala.tableroBarco.rachaBarco.length > 0 && (
+                  <div className="flex items-center justify-center gap-2 sm:gap-4">
+                    {estadoSala.tableroBarco.rachaBarco.map((c) => (
+                      <SpanishCard
+                        key={c.id}
+                        carta={c}
+                        isFaceUp
+                        size={esTv ? "md" : "sm"}
+                        highlighted
+                      />
+                    ))}
+                  </div>
+                )}
 
-        {/* Placa permanente de Código + QR en esquina para Smart TV durante la partida */}
-        {esTv && estadoSala.fase !== "SIN_INICIAR" && (
-          <aside
-            aria-label="Código y QR de sala permanente para Smart TV"
-            className="mt-4 flex items-center justify-between gap-3 rounded-2xl border border-[#FFB703]/55 bg-[#080E1A]/95 p-3 shadow-[0_14px_34px_rgba(0,0,0,0.75)] backdrop-blur-md lg:fixed lg:bottom-4 lg:right-4 lg:z-30 lg:mt-0 lg:w-auto"
-          >
-            <div className="rounded-xl border-2 border-[#FFD166]/80 bg-white p-1.5 shadow">
-              <QRCodeSVG
-                value={enlaceInvitacion}
-                size={76}
-                bgColor="#FFFFFF"
-                fgColor="#070B13"
-                level="M"
+                <div className="tavern-panel-deep space-y-2 rounded-2xl border border-[#23324D] p-4 text-left">
+                  <p className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-[#FFD166]">
+                    Marcador de tragos de la ronda
+                  </p>
+                  {[...jugadoresActivos]
+                    .sort((a, b) => b.tragosTotales - a.tragosTotales)
+                    .map((j, idx) => (
+                      <div
+                        key={j.id}
+                        className="flex items-center justify-between gap-2 rounded-xl border border-[#1E2C45] bg-[#0C1320]/85 px-3 py-2 text-sm font-bold"
+                      >
+                        <span className="flex min-w-0 items-center gap-2 text-white">
+                          <span className="font-mono text-xs font-black text-slate-400">
+                            #{idx + 1}
+                          </span>
+                          <span className="truncate">
+                            {j.nombre}
+                            {j.id === estadoSala.miJugadorId && !esTv ? " (Tú)" : ""}
+                          </span>
+                        </span>
+                        <PulsingDrinkBadge drinkCount={j.tragosTotales} compact={!esTv} />
+                      </div>
+                    ))}
+                </div>
+
+                {miJugador?.esHost && !soyEspectadorTv && (
+                  <div className="space-y-2.5 pt-1">
+                    <div className="grid grid-cols-2 gap-2">
+                      {([4, 5] as const).map((cantidad) => (
+                        <button
+                          key={cantidad}
+                          type="button"
+                          onClick={() => {
+                            vibrarSeguro(HAPTIC.tap);
+                            setCartasNuevaRonda(cantidad);
+                          }}
+                          className={[
+                            "min-h-[40px] rounded-xl border text-xs font-extrabold transition",
+                            cartasNuevaRonda === cantidad
+                              ? "border-[#FFB703] bg-[#FFB703]/15 text-[#FFD166]"
+                              : "border-[#283956] bg-[#0B1220] text-slate-400",
+                          ].join(" ")}
+                        >
+                          {cantidad} cartas / mano
+                        </button>
+                      ))}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        vibrarSeguro(HAPTIC.success);
+                        iniciarPartida(cartasNuevaRonda);
+                      }}
+                      className="flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#FFD166] via-[#FFB703] to-[#E59A00] py-3.5 text-sm font-black uppercase tracking-[0.14em] text-[#070B13] shadow-lg transition-transform active:scale-[0.98]"
+                    >
+                      <Anchor className="h-4 w-4" />
+                      Jugar otra ronda ({cartasNuevaRonda} cartas)
+                    </button>
+                  </div>
+                )}
+              </section>
+            )}
+
+            {/* Placa QR permanente en Smart TV para pantallas < 1024px */}
+            {esTv && estadoSala.fase !== "SIN_INICIAR" && (
+              <div className="lg:hidden">{tarjetaQrPermanenteTv}</div>
+            )}
+          </div>
+
+          {/* Barra lateral de estadísticas (>= 1024px) legible a 3 metros + QR permanente en TV */}
+          {mostrarSidebarEstadisticas && (
+            <aside className="hidden lg:sticky lg:top-[4.75rem] lg:flex lg:flex-col lg:gap-4">
+              <PlayerStatsBoard
+                jugadores={estadoSala.jugadores}
+                miJugadorId={estadoSala.miJugadorId}
+                jugadorActivoId={estadoSala.jugadorActivoId}
+                jugadorEnBarcoId={estadoSala.tableroBarco?.jugadorEnBarcoId ?? null}
+                tragosPendientesPorJugador={estadoSala.tragosPendientesPorJugador}
+                fase={estadoSala.fase}
+                esTv={esTv}
+                variant="sidebar"
               />
-            </div>
-            <div className="pr-1 text-left">
-              <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-[0.16em] text-[#FFD166]">
-                <QrCode className="h-3 w-3" />
-                Sala en directo
-              </span>
-              <p className="mt-0.5 font-mono text-2xl font-black tracking-[0.28em] text-white">
-                {estadoSala.codigoSala}
-              </p>
-              <p className="text-[10px] font-semibold text-slate-400">
-                Smart TV · Espectador (1/1)
-              </p>
-            </div>
-          </aside>
-        )}
+              {esTv && tarjetaQrPermanenteTv}
+            </aside>
+          )}
+        </div>
       </main>
 
       {/* ZONA INFERIOR: mano privada oculta para Smart TV; protagonismo total en modo Mando */}
