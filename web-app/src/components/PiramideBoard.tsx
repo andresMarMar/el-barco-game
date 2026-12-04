@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowUp,
   Eye,
@@ -61,6 +61,9 @@ export const PiramideBoard: React.FC<PiramideBoardProps> = ({
 }) => {
   const [abiertoReparto, setAbiertoReparto] = useState(false);
   const [asignaciones, setAsignaciones] = useState<Record<string, number>>({});
+  const ultimoLoteMostradoRef = useRef<string | null>(null);
+  const abiertoRepartoRef = useRef(false);
+  abiertoRepartoRef.current = abiertoReparto;
 
   const esTv = esEspectadorTv || viewMode === "tv";
   const esController = !esEspectadorTv && viewMode === "controller";
@@ -105,6 +108,9 @@ export const PiramideBoard: React.FC<PiramideBoardProps> = ({
     () => jugadores.filter((j) => j.id !== miJugadorId && !esJugadorEspectadorTv(j)),
     [jugadores, miJugadorId],
   );
+  const destinosRef = useRef(destinos);
+  destinosRef.current = destinos;
+
   const idsDestinosValidos = useMemo(() => new Set(destinos.map((d) => d.id)), [destinos]);
   const asignados = Object.entries(asignaciones).reduce(
     (acc, [id, n]) => (idsDestinosValidos.has(id) ? acc + n : acc),
@@ -116,23 +122,85 @@ export const PiramideBoard: React.FC<PiramideBoardProps> = ({
   const reveladas = Math.max(0, tablero.indiceCartaActual + 1);
   const porcentajeProgreso = Math.round((reveladas / Math.max(1, tablero.cartas.length)) * 100);
 
+  // Clave única del lote pendiente del jugador local para abrir automáticamente una sola vez por lote
+  const claveCartaActiva = cartaActual
+    ? `${cartaActual.fila}-${cartaActual.posicion}-${cartaActual.carta?.id ?? ""}`
+    : `idx-${tablero.indiceCartaActual}`;
+  const claveLotePendiente =
+    !esEspectadorTv && misTragosPendientes > 0 && destinos.length > 0
+      ? `${miJugadorId}|${claveCartaActiva}|${misTragosPendientes}`
+      : null;
+
+  useEffect(() => {
+    if (!claveLotePendiente) {
+      ultimoLoteMostradoRef.current = null;
+      setAbiertoReparto(false);
+      setAsignaciones({});
+      return;
+    }
+
+    if (ultimoLoteMostradoRef.current === claveLotePendiente) {
+      return;
+    }
+
+    ultimoLoteMostradoRef.current = claveLotePendiente;
+    const destinosActuales = destinosRef.current;
+    const yaAbierto = abiertoRepartoRef.current;
+
+    setAsignaciones((prev) =>
+      Object.fromEntries(destinosActuales.map((d) => [d.id, yaAbierto ? (prev[d.id] ?? 0) : 0])),
+    );
+    setAbiertoReparto(true);
+  }, [claveLotePendiente]);
+
+  useEffect(() => {
+    if (!abiertoReparto) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setAbiertoReparto(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [abiertoReparto]);
+
   const abrirModalReparto = () => {
+    if (esEspectadorTv || misTragosPendientes <= 0 || destinos.length === 0) return;
     vibrarSeguro(HAPTIC.tap);
     setAsignaciones(Object.fromEntries(destinos.map((d) => [d.id, 0])));
     setAbiertoReparto(true);
   };
 
+  const cerrarModalReparto = () => {
+    vibrarSeguro(HAPTIC.tap);
+    setAbiertoReparto(false);
+  };
+
   const renderModalReparto = () =>
-    abiertoReparto && misTragosPendientes > 0 ? (
+    abiertoReparto && !esEspectadorTv && misTragosPendientes > 0 && destinos.length > 0 ? (
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="titulo-reparto-tragos"
-        className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) cerrarModalReparto();
+        }}
+        className="fixed inset-0 z-50 flex items-end justify-center overflow-x-hidden bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4"
       >
-        <div className="tavern-panel animate-subtle-rise w-full max-w-md rounded-t-3xl border border-[#FFB703]/60 px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-5 shadow-2xl sm:rounded-3xl">
+        <div className="tavern-panel animate-subtle-rise w-full max-w-md overflow-x-hidden rounded-t-3xl border border-[#FFB703]/60 px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3.5 shadow-2xl sm:rounded-3xl sm:pt-5">
+          {/* Tirador visual de bottom-sheet en móvil */}
+          <div
+            aria-hidden="true"
+            className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#FFB703]/35 sm:hidden"
+          />
+
           <div className="flex items-start justify-between gap-3">
-            <div>
+            <div className="min-w-0">
+              {cartaActual?.revelada && cartaActual.carta && (
+                <span className="mb-1 inline-flex items-center rounded-md border border-[#FFB703]/35 bg-[#FFB703]/12 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-[#FFD166]">
+                  Fila {cartaActual.fila} · {nombreLegibleCarta(cartaActual.carta)}
+                </span>
+              )}
               <h3
                 id="titulo-reparto-tragos"
                 className="font-display text-lg font-black text-[#FFD166]"
@@ -148,15 +216,15 @@ export const PiramideBoard: React.FC<PiramideBoardProps> = ({
             </div>
             <button
               type="button"
-              onClick={() => setAbiertoReparto(false)}
+              onClick={cerrarModalReparto}
               aria-label="Cerrar reparto"
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#283956] bg-[#0C1320] text-slate-300 hover:text-white"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#283956] bg-[#0C1320] text-slate-300 hover:text-white active:scale-95"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
 
-          <div className="my-4 max-h-[46dvh] space-y-2 overflow-y-auto pr-0.5">
+          <div className="my-4 max-h-[46dvh] space-y-2 overflow-y-auto overflow-x-hidden pr-0.5">
             {destinos.map((dest) => {
               const actual = asignaciones[dest.id] ?? 0;
               return (
@@ -167,10 +235,10 @@ export const PiramideBoard: React.FC<PiramideBoardProps> = ({
                   <div className="min-w-0">
                     <p className="truncate text-sm font-bold text-white">{dest.nombre}</p>
                     <p className="text-[10px] font-semibold text-slate-400">
-                      Lleva {dest.tragosTotales}t · {dest.cantidadCartasMano}c
+                      Lleva 🍺 {dest.tragosTotales}t · 🃏 {dest.cantidadCartasMano}c
                     </p>
                   </div>
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex shrink-0 items-center gap-1.5">
                     <button
                       type="button"
                       disabled={actual <= 0}
@@ -182,7 +250,7 @@ export const PiramideBoard: React.FC<PiramideBoardProps> = ({
                         }));
                       }}
                       aria-label={`Quitar un trago a ${dest.nombre}`}
-                      className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#283956] bg-[#131E32] text-lg font-black text-white active:scale-95 disabled:opacity-35"
+                      className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#283956] bg-[#131E32] text-lg font-black text-white active:scale-95 disabled:opacity-35"
                     >
                       −
                     </button>
@@ -200,7 +268,7 @@ export const PiramideBoard: React.FC<PiramideBoardProps> = ({
                         }));
                       }}
                       aria-label={`Sumar un trago a ${dest.nombre}`}
-                      className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-b from-[#FFD166] to-[#F59E0B] text-lg font-black text-[#070B13] active:scale-95 disabled:bg-none disabled:bg-[#1E2B42] disabled:text-slate-500"
+                      className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-b from-[#FFD166] to-[#F59E0B] text-lg font-black text-[#070B13] active:scale-95 disabled:bg-none disabled:bg-[#1E2B42] disabled:text-slate-500"
                     >
                       +
                     </button>
@@ -214,7 +282,7 @@ export const PiramideBoard: React.FC<PiramideBoardProps> = ({
                             [dest.id]: actual + restantes,
                           }));
                         }}
-                        className="ml-0.5 rounded-lg border border-[#EF233C]/50 bg-[#EF233C]/15 px-2 py-1.5 text-[10px] font-black text-rose-200 active:scale-95"
+                        className="ml-0.5 min-h-[44px] rounded-xl border border-[#EF233C]/50 bg-[#EF233C]/15 px-2.5 py-1.5 text-[11px] font-black text-rose-200 active:scale-95"
                       >
                         +{restantes}
                       </button>
@@ -228,8 +296,8 @@ export const PiramideBoard: React.FC<PiramideBoardProps> = ({
           <div className="flex gap-2.5">
             <button
               type="button"
-              onClick={() => setAbiertoReparto(false)}
-              className="min-h-[48px] flex-1 rounded-2xl border border-[#283956] bg-[#0C1320] text-xs font-extrabold text-slate-300"
+              onClick={cerrarModalReparto}
+              className="min-h-[48px] flex-1 rounded-2xl border border-[#283956] bg-[#0C1320] text-xs font-extrabold text-slate-300 active:scale-[0.98]"
             >
               Luego
             </button>
@@ -244,6 +312,7 @@ export const PiramideBoard: React.FC<PiramideBoardProps> = ({
                   ),
                 );
                 onRepartirTragos(filtradas);
+                setAsignaciones({});
                 setAbiertoReparto(false);
               }}
               className="min-h-[48px] flex-[1.5] rounded-2xl bg-gradient-to-b from-[#FFD166] via-[#FFB703] to-[#E59A00] text-xs font-black uppercase tracking-wider text-[#070B13] shadow-lg active:scale-[0.98] disabled:bg-none disabled:bg-[#1E2B42] disabled:text-slate-500"
