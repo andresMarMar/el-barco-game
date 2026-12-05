@@ -1,19 +1,35 @@
 import { describe, expect, it } from "vitest";
-import { crearBarajaEspanola } from "./deck.js";
+import { CARTAS_POR_MAZO, crearBarajaEspanola, mazosNecesarios, nombreLegibleCarta } from "./deck.js";
 import { iniciarDesempate, registrarYResolverDesempate, serializarDesempatePublico } from "./desempate.js";
 import { RoomError, RoomManager } from "./roomEngine.js";
-import type { CartaDto } from "../types/protocol.js";
+import type { CartaDto, ValorCarta } from "../types/protocol.js";
 
-function carta(numero: number, palo: CartaDto["palo"] = "OROS"): CartaDto {
+function carta(numero: ValorCarta, palo: CartaDto["palo"] = "OROS"): CartaDto {
   return { id: `${palo}_${numero}`, numero, palo };
 }
 
-describe("Baraja española de 40 cartas", () => {
-  it("crea exactamente 40 cartas únicas sin 8 ni 9", () => {
+describe("Baraja española completa de 48 cartas (incluyendo 8 y 9)", () => {
+  it("crea exactamente 48 cartas únicas con 8 y 9 en los 4 palos", () => {
     const baraja = crearBarajaEspanola(1);
-    expect(baraja).toHaveLength(40);
-    expect(new Set(baraja.map((c) => c.id)).size).toBe(40);
-    expect(baraja.some((c) => c.numero === 8 || c.numero === 9)).toBe(false);
+    expect(CARTAS_POR_MAZO).toBe(48);
+    expect(baraja).toHaveLength(48);
+    expect(new Set(baraja.map((c) => c.id)).size).toBe(48);
+
+    const ochos = baraja.filter((c) => c.numero === 8);
+    const nueves = baraja.filter((c) => c.numero === 9);
+    expect(ochos).toHaveLength(4);
+    expect(nueves).toHaveLength(4);
+    expect(new Set(ochos.map((c) => c.palo))).toEqual(new Set(["OROS", "COPAS", "ESPADAS", "BASTOS"]));
+    expect(new Set(nueves.map((c) => c.palo))).toEqual(new Set(["OROS", "COPAS", "ESPADAS", "BASTOS"]));
+    expect(nombreLegibleCarta(carta(8, "OROS"))).toBe("8 de Oros");
+    expect(nombreLegibleCarta(carta(9, "COPAS"))).toBe("9 de Copas");
+  });
+
+  it("calcula mazos necesarios sobre baraja de 48 cartas", () => {
+    // 15 + 8*4 + 1 = 48 -> 1 mazo exacto
+    expect(mazosNecesarios(8, 4)).toBe(1);
+    // 15 + 9*4 + 1 = 52 -> 2 mazos
+    expect(mazosNecesarios(9, 4)).toBe(2);
   });
 });
 
@@ -162,6 +178,68 @@ describe("RoomManager — salas, privacidad, pirámide, desempate y El Barco", (
     manager.responderBarco(host.codigoSala, "j2", 3, true); // 5 dentro de 4..7
     manager.responderBarco(host.codigoSala, "j2", 4, null, "OROS"); // 2 de Oros
 
+    expect(manager.construirEstadoParaCliente(host.codigoSala, "j2").fase).toBe("FINALIZADO");
+  });
+
+  it("aplica orden numérico natural para 8 y 9 en desempate y Las 4 Pruebas de El Barco", () => {
+    const nombres = { j1: "Ana", j2: "Carlos" };
+    // Desempate: 9 > 8 (pierde j2), y empate exacto 8 vs 8 incrementa ronda
+    const empate8 = registrarYResolverDesempate(
+      registrarYResolverDesempate(iniciarDesempate(["j1", "j2"]), "j1", carta(8, "OROS"), nombres).estado,
+      "j2",
+      carta(8, "COPAS"),
+      nombres,
+    );
+    expect(empate8.estado.resuelto).toBe(false);
+    expect(empate8.estado.ronda).toBe(2);
+
+    const duelo8vs9 = registrarYResolverDesempate(
+      registrarYResolverDesempate(empate8.estado, "j1", carta(8, "ESPADAS"), nombres).estado,
+      "j2",
+      carta(9, "BASTOS"),
+      nombres,
+    );
+    expect(duelo8vs9.estado.resuelto).toBe(true);
+    expect(duelo8vs9.estado.perdedorId).toBe("j2");
+
+    // El Barco con 8 (par) y 9 (impar) dentro de rango 7..10 y repetida sin reinicio
+    const manager = new RoomManager(() => 0.1);
+    const host = manager.crearSala("Ana");
+    manager.unirseSala(host.codigoSala, "Carlos");
+    manager.iniciarPartida(host.codigoSala, host.jugadorId, 4);
+    for (let i = 0; i < 16; i++) {
+      manager.destaparCartaPiramide(host.codigoSala, host.jugadorId);
+    }
+
+    manager.inyectarMazoParaTest(host.codigoSala, [
+      carta(7, "OROS"),    // Desempate j1
+      carta(9, "COPAS"),   // Desempate j2 -> pierde j2 (9 > 7)
+      carta(8, "OROS"),    // Paso 1: 8 es PAR -> acierto
+      carta(10, "COPAS"),  // Paso 2: 10 > 8 (arriba) -> acierto (rango 8..10)
+      carta(8, "ESPADAS"), // Paso 3: 8 == extremo -> REPETIDA (sin reinicio)
+      carta(9, "BASTOS"),  // Paso 3: 9 dentro de (8, 10) -> acierto
+      carta(9, "OROS"),    // Paso 4: OROS -> acierto y FINALIZADO
+    ]);
+
+    manager.sacarCartaDesempate(host.codigoSala, "j1");
+    manager.sacarCartaDesempate(host.codigoSala, "j2");
+    manager.confirmarFinDesempate(host.codigoSala, "j2");
+
+    manager.responderBarco(host.codigoSala, "j2", 1, true); // 8 PAR
+    expect(manager.construirEstadoParaCliente(host.codigoSala, "j2").fase).toBe("BARCO_PASO_2_ARRIBA_ABAJO");
+
+    manager.responderBarco(host.codigoSala, "j2", 2, true); // 10 > 8
+    expect(manager.construirEstadoParaCliente(host.codigoSala, "j2").fase).toBe("BARCO_PASO_3_DENTRO_FUERA");
+
+    manager.responderBarco(host.codigoSala, "j2", 3, true); // 8 repetida -> sigue en paso 3
+    const trasRepetida = manager.construirEstadoParaCliente(host.codigoSala, "j2");
+    expect(trasRepetida.fase).toBe("BARCO_PASO_3_DENTRO_FUERA");
+    expect(trasRepetida.tableroBarco?.ultimoResultadoBarco).toBe("REPETIDA");
+
+    manager.responderBarco(host.codigoSala, "j2", 3, true); // 9 dentro de 8..10
+    expect(manager.construirEstadoParaCliente(host.codigoSala, "j2").fase).toBe("BARCO_PASO_4_PALO");
+
+    manager.responderBarco(host.codigoSala, "j2", 4, null, "OROS");
     expect(manager.construirEstadoParaCliente(host.codigoSala, "j2").fase).toBe("FINALIZADO");
   });
 });

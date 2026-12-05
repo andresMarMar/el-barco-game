@@ -1,5 +1,8 @@
 export type Palo = "OROS" | "COPAS" | "ESPADAS" | "BASTOS";
 
+export const VALORES_CARTA = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as const;
+export type ValorCarta = (typeof VALORES_CARTA)[number];
+
 export type RolCliente = "JUGADOR" | "ESPECTADOR_TV";
 
 export type FaseSala =
@@ -16,7 +19,7 @@ export type ResultadoPasoBarco = "ACIERTO" | "FALLO" | "REPETIDA";
 
 export interface CartaDto {
   id: string;
-  numero: number;
+  numero: ValorCarta;
   palo: Palo;
 }
 

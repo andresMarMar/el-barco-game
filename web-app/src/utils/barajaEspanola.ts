@@ -1,12 +1,13 @@
-import type { Palo } from "../types/protocol";
+import { VALORES_CARTA, type Palo, type ValorCarta } from "../types/protocol";
 
 export type PaloSlug = "oros" | "copas" | "espadas" | "bastos";
 
-/** Rangos oficiales de la baraja española de 40 cartas (sin 8 ni 9). */
-export const RANGOS_BARAJA_40 = [1, 2, 3, 4, 5, 6, 7, 10, 11, 12] as const;
-export type RangoBaraja40 = (typeof RANGOS_BARAJA_40)[number];
+/** Rangos oficiales de la baraja española completa de 48 cartas (1 al 12, incluyendo 8 y 9). */
+export const RANGOS_BARAJA = VALORES_CARTA;
+export type RangoBaraja = ValorCarta;
 
 export const PALOS_ORDEN: readonly Palo[] = ["OROS", "COPAS", "ESPADAS", "BASTOS"] as const;
+export const CARTAS_POR_MAZO = PALOS_ORDEN.length * RANGOS_BARAJA.length;
 
 export interface MetaPalo {
   palo: Palo;
@@ -100,17 +101,16 @@ export function paloASlug(palo: Palo | PaloSlug | string): PaloSlug {
   return PALO_META[normalizarPalo(palo)].slug;
 }
 
-export function esRangoBaraja40(numero: number): numero is RangoBaraja40 {
-  return (RANGOS_BARAJA_40 as readonly number[]).includes(numero);
+export function esRangoBaraja(numero: number): numero is RangoBaraja {
+  return (RANGOS_BARAJA as readonly number[]).includes(numero);
 }
 
-/** Valida que el rango pertenezca a la baraja de 40 cartas (1-7, 10, 11, 12; nunca 8 ni 9). */
-export function asegurarRangoBaraja40(numero: number): RangoBaraja40 {
-  if (esRangoBaraja40(numero)) return numero;
+/** Valida y acota el rango dentro de la baraja española de 48 cartas (1 al 12, incluyendo 8 y 9). */
+export function asegurarRangoBaraja(numero: number): RangoBaraja {
+  if (esRangoBaraja(numero)) return numero;
   if (numero <= 1) return 1;
-  if (numero === 8) return 7;
-  if (numero === 9) return 10;
-  return 12;
+  if (numero >= 12) return 12;
+  return Math.round(numero) as RangoBaraja;
 }
 
 export function esFiguraEspanola(numero: number): boolean {
@@ -133,14 +133,14 @@ export function etiquetaFigura(numero: number): string | null {
 }
 
 /**
- * Calcula los mazos de 40 cartas necesarios con la misma fórmula del servidor:
+ * Calcula los mazos de 48 cartas necesarios con la misma fórmula del servidor:
  * pirámide (15) + manos + reserva mínima (1).
  */
 export function calcularInfoMultimazo(numJugadores: number, cartasPorJugador: 4 | 5 = 4) {
   const jugadoresClamped = Math.max(2, Math.min(10, numJugadores));
   const cartasRequeridas = 15 + jugadoresClamped * cartasPorJugador + 1;
-  const mazos = Math.max(1, Math.ceil(cartasRequeridas / 40));
-  const totalCartas = mazos * 40;
+  const mazos = Math.max(1, Math.ceil(cartasRequeridas / CARTAS_POR_MAZO));
+  const totalCartas = mazos * CARTAS_POR_MAZO;
   const cartasEnJuegoInicial = 15 + jugadoresClamped * cartasPorJugador;
   const reservaInicial = totalCartas - cartasEnJuegoInicial;
   return {

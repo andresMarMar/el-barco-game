@@ -1,7 +1,8 @@
-import type { CartaDto, Palo } from "../types/protocol.js";
+import { VALORES_CARTA, type CartaDto, type Palo, type ValorCarta } from "../types/protocol.js";
 
 export const PALOS: readonly Palo[] = ["OROS", "COPAS", "ESPADAS", "BASTOS"] as const;
-export const NUMEROS_VALIDOS: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 10, 11, 12] as const;
+export const NUMEROS_VALIDOS: readonly ValorCarta[] = VALORES_CARTA;
+export const CARTAS_POR_MAZO = PALOS.length * NUMEROS_VALIDOS.length;
 
 export function nombreValorCarta(numero: number): string {
   switch (numero) {
@@ -35,7 +36,7 @@ export function nombreLegibleCarta(carta: CartaDto): string {
   return `${nombreValorCarta(carta.numero)} de ${nombrePaloUi(carta.palo)}`;
 }
 
-/** Crea una o más barajas españolas de 40 cartas (omitiendo 8 y 9) con IDs únicos. */
+/** Crea una o más barajas españolas completas de 48 cartas (1 al 12, incluyendo 8 y 9) con IDs únicos. */
 export function crearBarajaEspanola(mazos = 1): CartaDto[] {
   if (mazos < 1) {
     throw new Error("El número de mazos debe ser al menos 1");
@@ -66,8 +67,8 @@ export function barajarCartas(cartas: readonly CartaDto[], rng: () => number = M
   return copia;
 }
 
-/** Calcula cuántos mazos de 40 cartas se necesitan para pirámide (15) + manos + reserva mínima (1). */
+/** Calcula cuántos mazos de 48 cartas se necesitan para pirámide (15) + manos + reserva mínima (1). */
 export function mazosNecesarios(numJugadores: number, cartasPorJugador: number): number {
   const requeridas = 15 + numJugadores * cartasPorJugador + 1;
-  return Math.max(1, Math.ceil(requeridas / 40));
+  return Math.max(1, Math.ceil(requeridas / CARTAS_POR_MAZO));
 }

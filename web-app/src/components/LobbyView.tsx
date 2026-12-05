@@ -371,13 +371,13 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
             )}
           </section>
 
-          {/* Panel Multimazo y Baraja Española de 40 cartas */}
+          {/* Panel Multimazo y Baraja Española de 48 cartas */}
           <section className="tavern-panel rounded-3xl border border-[#283956] p-4 sm:p-5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Layers className="h-4 w-4 text-[#FFB703]" />
                 <h3 className="text-xs font-extrabold uppercase tracking-[0.14em] text-[#FFD166]">
-                  Baraja 40 · Multimazo
+                  Baraja 48 · Multimazo
                 </h3>
               </div>
               <span

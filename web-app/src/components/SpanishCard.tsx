@@ -3,9 +3,10 @@ import { Check } from "lucide-react";
 import { nombreLegibleCarta, nombreValorCarta, type CartaDto, type Palo } from "../types/protocol";
 import {
   PALO_META,
-  asegurarRangoBaraja40,
+  asegurarRangoBaraja,
   normalizarPalo,
   type PaloSlug,
+  type RangoBaraja,
 } from "../utils/barajaEspanola";
 
 export type CardSize = "xs" | "sm" | "md" | "lg" | "tv" | "xl";
@@ -327,7 +328,7 @@ function SpanishCardArtwork({ carta }: { carta: CartaDto }) {
   const uid = useId().replace(/:/g, "");
   const palo = normalizarPalo(carta.palo);
   const style = PALO_META[palo];
-  const n = asegurarRangoBaraja40(carta.numero);
+  const n = asegurarRangoBaraja(carta.numero);
 
   const renderPips = () => {
     if (n >= 10) {
@@ -494,45 +495,53 @@ function SpanishCardArtwork({ carta }: { carta: CartaDto }) {
       );
     }
 
+    type RangoNumerico = Exclude<RangoBaraja, 1 | 10 | 11 | 12>;
+
     if (palo === "OROS") {
       if (n === 1) return <OroCoin cx={50} cy={75} r={21} ornate />;
-      const map: Record<number, [number, [number, number][]]> = {
+      const map: Record<RangoNumerico, [number, [number, number][]]> = {
         2: [14.5, [[50, 48], [50, 102]]],
         3: [12, [[50, 39], [50, 75], [50, 111]]],
         4: [12, [[33, 48], [67, 48], [33, 102], [67, 102]]],
         5: [11, [[32, 43], [68, 43], [50, 75], [32, 107], [68, 107]]],
         6: [10.5, [[33, 39], [67, 39], [33, 75], [67, 75], [33, 111], [67, 111]]],
         7: [10, [[32, 38], [68, 38], [32, 75], [50, 75], [68, 75], [32, 112], [68, 112]]],
+        8: [9, [[33, 35], [67, 35], [33, 62], [67, 62], [33, 88], [67, 88], [33, 115], [67, 115]]],
+        9: [8.2, [[28, 38], [50, 38], [72, 38], [28, 75], [50, 75], [72, 75], [28, 112], [50, 112], [72, 112]]],
       };
-      const [r, pts] = map[n];
+      const [r, pts] = map[n as RangoNumerico];
       return pts.map(([cx, cy], i) => <OroCoin key={i} cx={cx} cy={cy} r={r} />);
     }
 
     if (palo === "COPAS") {
       if (n === 1) return <CopaIcon cx={50} cy={78} scale={2.15} ornate />;
-      const map: Record<number, [number, [number, number][]]> = {
+      const map: Record<RangoNumerico, [number, [number, number][]]> = {
         2: [1.15, [[50, 48], [50, 102]]],
         3: [1.0, [[50, 42], [34, 98], [66, 98]]],
         4: [0.96, [[34, 48], [66, 48], [34, 102], [66, 102]]],
         5: [0.86, [[32, 43], [68, 43], [50, 75], [32, 107], [68, 107]]],
         6: [0.84, [[34, 40], [66, 40], [34, 75], [66, 75], [34, 110], [66, 110]]],
         7: [0.8, [[33, 39], [67, 39], [28, 75], [50, 75], [72, 75], [33, 111], [67, 111]]],
+        8: [0.72, [[33, 35], [67, 35], [33, 62], [67, 62], [33, 88], [67, 88], [33, 115], [67, 115]]],
+        9: [0.68, [[28, 39], [50, 39], [72, 39], [28, 75], [50, 75], [72, 75], [28, 111], [50, 111], [72, 111]]],
       };
-      const [sc, pts] = map[n];
+      const [sc, pts] = map[n as RangoNumerico];
       return pts.map(([cx, cy], i) => <CopaIcon key={i} cx={cx} cy={cy} scale={sc} />);
     }
 
     if (palo === "ESPADAS") {
       if (n === 1) return <EspadaIcon cx={50} cy={75} scale={2.05} ornate />;
-      const map: Record<number, [number, [number, number, number][]]> = {
+      const map: Record<RangoNumerico, [number, [number, number, number][]]> = {
         2: [1.5, [[36, 75, 8], [64, 75, -8]]],
         3: [1.4, [[31, 76, 12], [50, 74, 0], [69, 76, -12]]],
         4: [0.95, [[34, 49, 10], [66, 49, -10], [34, 102, 10], [66, 102, -10]]],
         5: [0.9, [[31, 46, 12], [69, 46, -12], [50, 75, 0], [31, 104, 12], [69, 104, -12]]],
         6: [0.9, [[31, 48, 0], [50, 48, 0], [69, 48, 0], [31, 102, 0], [50, 102, 0], [69, 102, 0]]],
         7: [0.76, [[34, 43, 0], [66, 43, 0], [29, 76, 0], [50, 76, 0], [71, 76, 0], [34, 109, 0], [66, 109, 0]]],
+        8: [0.74, [[24, 48, 0], [41, 48, 0], [59, 48, 0], [76, 48, 0], [24, 102, 0], [41, 102, 0], [59, 102, 0], [76, 102, 0]]],
+        9: [0.64, [[29, 41, 0], [50, 41, 0], [71, 41, 0], [29, 75, 0], [50, 75, 0], [71, 75, 0], [29, 109, 0], [50, 109, 0], [71, 109, 0]]],
       };
-      const [sc, pts] = map[n];
+      const [sc, pts] = map[n as RangoNumerico];
       return pts.map(([cx, cy, rot], i) => (
         <EspadaIcon key={i} cx={cx} cy={cy} scale={sc} rot={rot} />
       ));
@@ -540,15 +549,17 @@ function SpanishCardArtwork({ carta }: { carta: CartaDto }) {
 
     // BASTOS
     if (n === 1) return <BastoIcon cx={50} cy={75} scale={2.05} ornate />;
-    const map: Record<number, [number, [number, number, number][]]> = {
+    const map: Record<RangoNumerico, [number, [number, number, number][]]> = {
       2: [1.6, [[50, 75, 24], [50, 75, -24]]],
       3: [1.5, [[50, 75, 26], [50, 75, -26], [50, 75, 0]]],
       4: [0.95, [[34, 49, 12], [66, 49, -12], [34, 102, 12], [66, 102, -12]]],
       5: [0.9, [[31, 46, 14], [69, 46, -14], [50, 75, 0], [31, 104, 14], [69, 104, -14]]],
       6: [0.9, [[31, 48, 0], [50, 48, 0], [69, 48, 0], [31, 102, 0], [50, 102, 0], [69, 102, 0]]],
       7: [0.76, [[34, 43, 0], [66, 43, 0], [29, 76, 0], [50, 76, 0], [71, 76, 0], [34, 109, 0], [66, 109, 0]]],
+      8: [0.74, [[24, 48, 0], [41, 48, 0], [59, 48, 0], [76, 48, 0], [24, 102, 0], [41, 102, 0], [59, 102, 0], [76, 102, 0]]],
+      9: [0.64, [[29, 41, 0], [50, 41, 0], [71, 41, 0], [29, 75, 0], [50, 75, 0], [71, 75, 0], [29, 109, 0], [50, 109, 0], [71, 109, 0]]],
     };
-    const [sc, pts] = map[n];
+    const [sc, pts] = map[n as RangoNumerico];
     return pts.map(([cx, cy, rot], i) => (
       <BastoIcon key={i} cx={cx} cy={cy} scale={sc} rot={rot} />
     ));

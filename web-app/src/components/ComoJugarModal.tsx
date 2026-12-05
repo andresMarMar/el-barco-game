@@ -171,11 +171,11 @@ export const ComoJugarModal: React.FC<ComoJugarModalProps> = ({ abierto, onCerra
               <div className="flex items-center justify-between gap-2 rounded-2xl border border-[#FFB703]/35 bg-[#FFB703]/10 px-3.5 py-2.5">
                 <div className="min-w-0">
                   <p className="text-[11px] font-black uppercase tracking-wider text-[#FFD166]">
-                    Baraja española de 40 cartas
+                    Baraja española de 48 cartas
                   </p>
                   <p className="text-[11px] text-slate-200">
-                    Del 1 al 7, Sota (10), Caballo (11) y Rey (12).{" "}
-                    <strong className="text-white">¡No hay 8 ni 9!</strong>
+                    Del 1 al 9, Sota (10), Caballo (11) y Rey (12){" "}
+                    <strong className="text-white">en los 4 palos (incluye 8 y 9).</strong>
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
@@ -355,7 +355,7 @@ export const ComoJugarModal: React.FC<ComoJugarModalProps> = ({ abierto, onCerra
                 <div className="rounded-2xl border border-[#253552] bg-[#080E1B]/90 px-3.5 py-2.5">
                   <p className="text-xs font-black text-[#FFD166]">1 · Par o Impar</p>
                   <p className="mt-0.5 text-xs text-slate-300">
-                    Adivina si la carta es par (2, 4, 6, 10, 12) o impar (1, 3, 5, 7, 11).
+                    Adivina si la carta es par (2, 4, 6, 8, 10, 12) o impar (1, 3, 5, 7, 9, 11).
                   </p>
                 </div>
 

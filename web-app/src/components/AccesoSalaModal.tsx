@@ -90,7 +90,7 @@ export const AccesoSalaModal: React.FC<AccesoSalaModalProps> = ({
       <div className="tavern-lantern-glow" aria-hidden="true" />
 
       <div className="relative z-10 flex w-full max-w-lg flex-col items-center lg:max-w-5xl lg:flex-row lg:items-center lg:gap-10">
-        {/* Identidad y abanico de baraja española de 40 cartas */}
+        {/* Identidad y abanico de baraja española de 48 cartas */}
         <div className="mb-5 flex flex-col items-center text-center lg:mb-0 lg:flex-1">
           <div className="relative mb-4 flex h-[112px] w-[224px] items-end justify-center sm:h-[128px] sm:w-[250px]">
             {CARTAS_DECORATIVAS.map((carta, idx) => {
@@ -114,7 +114,7 @@ export const AccesoSalaModal: React.FC<AccesoSalaModalProps> = ({
 
           <div className="inline-flex items-center gap-1.5 rounded-full border border-[#FFB703]/35 bg-[#0C1320]/85 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.2em] text-[#FFD166]">
             <Compass className="h-3.5 w-3.5 text-[#FFB703]" />
-            Taberna Náutica · 40 Cartas
+            Taberna Náutica · 48 Cartas
           </div>
 
           <h1 className="mt-2.5 bg-gradient-to-b from-[#FFF3C4] via-[#FFD166] to-[#D98A00] bg-clip-text font-display text-4xl font-black tracking-[0.14em] text-transparent drop-shadow-[0_4px_18px_rgba(255,183,3,0.28)] sm:text-5xl">
@@ -376,7 +376,7 @@ export const AccesoSalaModal: React.FC<AccesoSalaModalProps> = ({
       </div>
 
       <footer className="relative z-10 mt-5 flex flex-col items-center gap-1.5 text-center text-[11px] font-medium text-slate-400/80">
-        <p>Baraja española de 40 cartas · 1–7, Sota (10), Caballo (11), Rey (12)</p>
+        <p>Baraja española de 48 cartas · 1–9, Sota (10), Caballo (11), Rey (12)</p>
         <button
           type="button"
           onClick={() => {

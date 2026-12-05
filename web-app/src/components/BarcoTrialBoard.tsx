@@ -22,7 +22,7 @@ import {
   type Palo,
   type TableroBarcoDto,
 } from "../types/protocol";
-import { PALOS_ORDEN, PALO_META, RANGOS_BARAJA_40 } from "../utils/barajaEspanola";
+import { PALOS_ORDEN, PALO_META, RANGOS_BARAJA } from "../utils/barajaEspanola";
 import { HAPTIC, vibrarSeguro } from "../utils/haptics";
 import type { ViewMode } from "../utils/viewMode";
 import { PulsingDrinkBadge } from "./PulsingDrinkBadge";
@@ -311,8 +311,8 @@ export const BarcoTrialBoard: React.FC<BarcoTrialBoardProps> = ({
 
           {pasoActual === 3 && (
             <div className="mt-3 rounded-2xl border border-[#23324D] bg-[#070B13]/85 p-3">
-              <div className="grid grid-cols-10 gap-1.5">
-                {RANGOS_BARAJA_40.map((valor) => {
+              <div className="grid grid-cols-6 gap-1.5 sm:grid-cols-12">
+                {RANGOS_BARAJA.map((valor) => {
                   const esExtremo = valor === minRango || valor === maxRango;
                   const esDentro = valor > minRango && valor < maxRango;
                   return (
@@ -367,7 +367,7 @@ export const BarcoTrialBoard: React.FC<BarcoTrialBoardProps> = ({
                 ¿La carta será PAR o IMPAR?
               </h3>
               <p className="mt-0.5 text-[11px] text-slate-400">
-                Baraja de 40: Sota (10) y Rey (12) son pares · Caballo (11) y As (1) son impares.
+                Baraja de 48 (1 al 12): Sota (10) y Rey (12) son pares · Caballo (11) y As (1) son impares.
               </p>
             </div>
             <div className="grid grid-cols-2 gap-3">
@@ -381,7 +381,7 @@ export const BarcoTrialBoard: React.FC<BarcoTrialBoardProps> = ({
                 ].join(" ")}
               >
                 <span className="text-base font-black tracking-wider">PAR</span>
-                <span className="font-mono text-[10px] font-bold opacity-80">2 · 4 · 6 · 10 · 12</span>
+                <span className="font-mono text-[10px] font-bold opacity-80">2 · 4 · 6 · 8 · 10 · 12</span>
               </button>
               <button
                 type="button"
@@ -393,7 +393,7 @@ export const BarcoTrialBoard: React.FC<BarcoTrialBoardProps> = ({
                 ].join(" ")}
               >
                 <span className="text-base font-black tracking-wider">IMPAR</span>
-                <span className="font-mono text-[10px] font-bold opacity-85">1 · 3 · 5 · 7 · 11</span>
+                <span className="font-mono text-[10px] font-bold opacity-85">1 · 3 · 5 · 7 · 9 · 11</span>
               </button>
             </div>
           </div>
@@ -466,10 +466,10 @@ export const BarcoTrialBoard: React.FC<BarcoTrialBoardProps> = ({
               </h3>
             </div>
 
-            {/* Escala visual de la baraja española de 40 cartas (sin 8 ni 9) */}
+            {/* Escala visual de la baraja española de 48 cartas (1 al 12, incluyendo 8 y 9) */}
             <div className="rounded-2xl border border-[#23324D] bg-[#070B13]/85 p-2.5">
-              <div className="grid grid-cols-10 gap-1">
-                {RANGOS_BARAJA_40.map((valor) => {
+              <div className="grid grid-cols-6 gap-1 sm:grid-cols-12">
+                {RANGOS_BARAJA.map((valor) => {
                   const esExtremo = valor === minRango || valor === maxRango;
                   const esDentro = valor > minRango && valor < maxRango;
                   return (
