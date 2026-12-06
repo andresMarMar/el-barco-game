@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { AlertTriangle, Cookie, Mail, Scale, ShieldCheck, X } from "lucide-react";
 import { ALMACENAMIENTO_LOCAL_INFO, LEGAL_CONFIG } from "../config/legal";
+import { useConsentimientoCookies } from "../utils/consentimientoCookies";
 import { HAPTIC, vibrarSeguro } from "../utils/haptics";
 
 export type LegalTab = "aviso" | "privacidad" | "cookies";
@@ -23,6 +24,8 @@ export const LegalModal: React.FC<LegalModalProps> = ({
   tabInicial = "aviso",
 }) => {
   const [tab, setTab] = useState<LegalTab>(tabInicial);
+  const { preferencias, consentimientoPublicidad, aceptarPublicidad, rechazarPublicidad } =
+    useConsentimientoCookies();
 
   useEffect(() => {
     if (abierto) {
@@ -274,18 +277,67 @@ export const LegalModal: React.FC<LegalModalProps> = ({
               </div>
 
               <div className="rounded-2xl border border-[#283956] bg-[#0B1220]/90 p-3.5 text-xs">
-                <p className="font-black text-white">Publicidad de terceros (cuando esté activa)</p>
-                <p className="mt-1 text-slate-300">
-                  En entornos de producción donde se habilite una red publicitaria de terceros (por
-                  ejemplo, Google AdSense u otra plataforma equivalente en los espacios reservados
-                  del Lobby o resumen final), dichos proveedores pueden utilizar cookies o
-                  identificadores propios para limitar la frecuencia o medir anuncios conforme a sus
-                  políticas. Mientras no haya una red activa configurada, no se cargan scripts
-                  publicitarios ni cookies de rastreo.
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-black text-white">Publicidad de terceros (opcional)</p>
+                  <span
+                    className={[
+                      "rounded-full px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider",
+                      preferencias.estado === "aceptado"
+                        ? "border border-[#06D6A0]/50 bg-[#06D6A0]/15 text-[#6FFFE0]"
+                        : preferencias.estado === "rechazado"
+                          ? "border border-slate-500/50 bg-slate-500/15 text-slate-300"
+                          : "border border-[#FFB703]/45 bg-[#FFB703]/15 text-[#FFD166]",
+                    ].join(" ")}
+                  >
+                    {preferencias.estado === "aceptado"
+                      ? "Aceptadas"
+                      : preferencias.estado === "rechazado"
+                        ? "Solo técnicas"
+                        : "Sin decidir"}
+                  </span>
+                </div>
+                <p className="mt-1.5 text-slate-300">
+                  En entornos de producción con una red publicitaria configurada (por ejemplo,
+                  Google AdSense en los espacios reservados del Lobby o resumen final), los scripts
+                  de terceros <strong className="text-white">solo se cargan si otorgas tu consentimiento</strong>.
+                  Si eliges «Solo técnicas», no se inyectan scripts publicitarios ni cookies de
+                  rastreo.
                 </p>
-                <p className="mt-1.5 text-[11px] text-slate-400">
-                  Puedes borrar o bloquear las cookies y el almacenamiento local en cualquier
-                  momento desde la configuración de privacidad de tu navegador.
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      vibrarSeguro(HAPTIC.tap);
+                      rechazarPublicidad();
+                    }}
+                    className={[
+                      "min-h-[38px] flex-1 rounded-xl border px-3 py-1.5 text-[11px] font-extrabold transition active:scale-95",
+                      preferencias.estado === "rechazado"
+                        ? "border-[#FFD166] bg-[#FFB703]/20 text-[#FFD166]"
+                        : "border-[#283956] bg-[#111A2B] text-slate-200 hover:text-white",
+                    ].join(" ")}
+                  >
+                    Solo técnicas (rechazar)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      vibrarSeguro(HAPTIC.success);
+                      aceptarPublicidad();
+                    }}
+                    className={[
+                      "min-h-[38px] flex-1 rounded-xl px-3 py-1.5 text-[11px] font-black uppercase tracking-wider transition active:scale-95",
+                      consentimientoPublicidad
+                        ? "bg-[#06D6A0] text-[#070B13] shadow"
+                        : "bg-gradient-to-b from-[#FFD166] via-[#FFB703] to-[#E59A00] text-[#070B13] shadow",
+                    ].join(" ")}
+                  >
+                    Aceptar publicidad
+                  </button>
+                </div>
+                <p className="mt-2 text-[11px] text-slate-400">
+                  Puedes cambiar tu decisión en cualquier momento desde esta pestaña o borrar el
+                  almacenamiento local desde tu navegador.
                 </p>
               </div>
             </div>

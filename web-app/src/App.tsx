@@ -18,8 +18,9 @@ import { ArenaDesempate } from "./components/ArenaDesempate";
 import { AudioControls } from "./components/AudioControls";
 import { BarcoTrialBoard } from "./components/BarcoTrialBoard";
 import { ComoJugarModal } from "./components/ComoJugarModal";
+import { CookieConsentBanner } from "./components/CookieConsentBanner";
 import { DrinkAlertBanner, type DrinkAlertState } from "./components/DrinkAlertBanner";
-import { LegalModal } from "./components/LegalModal";
+import { LegalModal, type LegalTab } from "./components/LegalModal";
 import { LobbyView } from "./components/LobbyView";
 import { ManoPrivadaDock } from "./components/ManoPrivadaDock";
 import { PartyMilestoneToast, type PartyMilestoneState } from "./components/PartyMilestoneToast";
@@ -103,6 +104,7 @@ export const App: React.FC = () => {
   const [hitoFiesta, setHitoFiesta] = useState<PartyMilestoneState | null>(null);
   const [ayudaAbierta, setAyudaAbierta] = useState(false);
   const [legalAbierto, setLegalAbierto] = useState(false);
+  const [legalTabInicial, setLegalTabInicial] = useState<LegalTab>("aviso");
   const [audioSilenciado, setAudioSilenciado] = useState<boolean>(() =>
     leerAudioSilenciadoGuardado(),
   );
@@ -117,6 +119,12 @@ export const App: React.FC = () => {
   }, []);
 
   const abrirLegal = useCallback(() => {
+    setLegalTabInicial("aviso");
+    setLegalAbierto(true);
+  }, []);
+
+  const abrirLegalCookies = useCallback(() => {
+    setLegalTabInicial("cookies");
     setLegalAbierto(true);
   }, []);
 
@@ -537,7 +545,15 @@ export const App: React.FC = () => {
           onUnirseSala={unirseSala}
         />
         <ComoJugarModal abierto={ayudaAbierta} onCerrar={cerrarAyuda} />
-        <LegalModal abierto={legalAbierto} onCerrar={cerrarLegal} />
+        <LegalModal
+          abierto={legalAbierto}
+          onCerrar={cerrarLegal}
+          tabInicial={legalTabInicial}
+        />
+        <CookieConsentBanner
+          visible={!legalAbierto && !ayudaAbierta}
+          onAbrirLegalCookies={abrirLegalCookies}
+        />
       </>
     );
   }
@@ -987,7 +1003,21 @@ export const App: React.FC = () => {
       <ComoJugarModal abierto={ayudaAbierta} onCerrar={cerrarAyuda} />
 
       {/* Modal de información legal (Aviso Legal, Privacidad y Cookies) */}
-      <LegalModal abierto={legalAbierto} onCerrar={cerrarLegal} />
+      <LegalModal
+        abierto={legalAbierto}
+        onCerrar={cerrarLegal}
+        tabInicial={legalTabInicial}
+      />
+
+      {/* Banner compacto de consentimiento de cookies: solo en Lobby/Resumen, nunca en partida activa */}
+      <CookieConsentBanner
+        visible={
+          !legalAbierto &&
+          !ayudaAbierta &&
+          (estadoSala.fase === "SIN_INICIAR" || estadoSala.fase === "FINALIZADO")
+        }
+        onAbrirLegalCookies={abrirLegalCookies}
+      />
     </div>
   );
 };

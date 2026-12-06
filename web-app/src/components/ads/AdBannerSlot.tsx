@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from "react";
 import { Compass } from "lucide-react";
+import { useConsentimientoCookies } from "../../utils/consentimientoCookies";
 
 export type AdSlotType = "banner-mobile" | "rectangle" | "leaderboard";
 
@@ -42,6 +43,20 @@ type WindowConAds = Window & {
   adsbygoogle?: unknown[];
 };
 
+/** Contador de unidades AdSense montadas para retirar el script de `<head>` al quedar en 0. */
+let activeAdSenseMounts = 0;
+
+function removerScriptAdSenseHead(): void {
+  const scripts = document.querySelectorAll<HTMLScriptElement>(
+    'script[data-el-barco-ads="adsense"]',
+  );
+  scripts.forEach((script) => {
+    if (script.parentNode) {
+      script.parentNode.removeChild(script);
+    }
+  });
+}
+
 function resolverSlotIdEntorno(slotType: AdSlotType): string | undefined {
   switch (slotType) {
     case "banner-mobile":
@@ -55,9 +70,11 @@ function resolverSlotIdEntorno(slotType: AdSlotType): string | undefined {
 
 /**
  * Slot publicitario reservado con dimensiones fijas (0 CLS / layout shift):
- * - En desarrollo (`import.meta.env.DEV`) o sin red configurada, muestra un placeholder náutico sutil.
- * - En producción con red configurada (AdSense o script externo), inyecta el anuncio en el contenedor
- *   y limpia completamente el DOM al desmontar para evitar fugas entre fases de la partida.
+ * - En desarrollo (`import.meta.env.DEV`), sin consentimiento publicitario activo o sin red
+ *   configurada, muestra un placeholder náutico seguro sin inyectar scripts ni generar errores.
+ * - En producción con consentimiento explícito y red configurada (AdSense o script externo),
+ *   inyecta el anuncio en el contenedor y limpia completamente nodos y scripts al desmontar o
+ *   al revocar el consentimiento.
  */
 export const AdBannerSlot: React.FC<AdBannerSlotProps> = ({
   slotType,
@@ -66,6 +83,7 @@ export const AdBannerSlot: React.FC<AdBannerSlotProps> = ({
 }) => {
   const adMountRef = useRef<HTMLDivElement | null>(null);
   const meta = AD_DIMENSIONS[slotType];
+  const { consentimientoPublicidad } = useConsentimientoCookies();
 
   const redConfigurada = import.meta.env.VITE_AD_NETWORK?.trim().toLowerCase() || "";
   const adsenseClient = import.meta.env.VITE_ADSENSE_CLIENT?.trim() || "";
@@ -74,12 +92,14 @@ export const AdBannerSlot: React.FC<AdBannerSlotProps> = ({
 
   const usarAdSense =
     !import.meta.env.DEV &&
+    consentimientoPublicidad &&
     redConfigurada === "adsense" &&
     Boolean(adsenseClient) &&
     Boolean(resolvedSlotId);
 
   const usarScriptPersonalizado =
     !import.meta.env.DEV &&
+    consentimientoPublicidad &&
     redConfigurada !== "" &&
     redConfigurada !== "adsense" &&
     Boolean(customScriptUrl);
@@ -87,17 +107,23 @@ export const AdBannerSlot: React.FC<AdBannerSlotProps> = ({
   const mostrarAnuncioReal = usarAdSense || usarScriptPersonalizado;
 
   useEffect(() => {
-    if (!mostrarAnuncioReal) return;
     const container = adMountRef.current;
-    if (!container) return;
+    if (!mostrarAnuncioReal || !container) {
+      container?.replaceChildren();
+      return;
+    }
 
     // Limpia cualquier nodo previo antes de montar la unidad
     container.replaceChildren();
 
     let scriptInyectado: HTMLScriptElement | null = null;
+    let incrementoAdSense = false;
 
     try {
       if (usarAdSense) {
+        activeAdSenseMounts += 1;
+        incrementoAdSense = true;
+
         const scriptExistente = document.querySelector<HTMLScriptElement>(
           'script[data-el-barco-ads="adsense"]',
         );
@@ -106,6 +132,9 @@ export const AdBannerSlot: React.FC<AdBannerSlotProps> = ({
           s.async = true;
           s.crossOrigin = "anonymous";
           s.dataset.elBarcoAds = "adsense";
+          s.onerror = () => {
+            // Silenciamos fallos de carga por bloqueadores o sin red.
+          };
           s.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${encodeURIComponent(
             adsenseClient,
           )}`;
@@ -127,11 +156,15 @@ export const AdBannerSlot: React.FC<AdBannerSlotProps> = ({
       } else if (usarScriptPersonalizado) {
         const s = document.createElement("script");
         s.async = true;
-        s.src = customScriptUrl;
+        s.dataset.elBarcoAds = "custom";
         s.dataset.adSlotType = slotType;
         if (resolvedSlotId) {
           s.dataset.adSlotId = resolvedSlotId;
         }
+        s.onerror = () => {
+          // Silenciamos fallos de carga de script externo.
+        };
+        s.src = customScriptUrl;
         container.appendChild(s);
         scriptInyectado = s;
       }
@@ -144,6 +177,12 @@ export const AdBannerSlot: React.FC<AdBannerSlotProps> = ({
         scriptInyectado.parentNode.removeChild(scriptInyectado);
       }
       container.replaceChildren();
+      if (incrementoAdSense) {
+        activeAdSenseMounts = Math.max(0, activeAdSenseMounts - 1);
+        if (activeAdSenseMounts === 0) {
+          removerScriptAdSenseHead();
+        }
+      }
     };
   }, [
     mostrarAnuncioReal,

@@ -28,4 +28,9 @@ export const ALMACENAMIENTO_LOCAL_INFO = [
     tipo: "Preferencia local (localStorage)",
     finalidad: "Guarda si prefieres el sonido silenciado y el nivel de volumen ambiental.",
   },
+  {
+    clave: "el_barco_cookie_consent_v1",
+    tipo: "Técnico (localStorage)",
+    finalidad: "Registra tu consentimiento o rechazo respecto a cookies publicitarias de terceros.",
+  },
 ] as const;
