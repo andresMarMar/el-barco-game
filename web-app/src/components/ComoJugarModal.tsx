@@ -289,7 +289,7 @@ export const ComoJugarModal: React.FC<ComoJugarModalProps> = ({ abierto, onCerra
               </div>
 
               <p className="rounded-xl border border-[#06D6A0]/40 bg-[#06D6A0]/10 px-3 py-2 text-[11px] font-semibold text-[#A7F3D0]">
-                💡 Truco: si tienes dos cartas iguales, puedes echar ambas a la vez y repartir el
+                💡 Truco: si tienes dos cartas iguales, puedes tocarlas para echarlas y repartir el
                 doble de tragos entre quien tú elijas.
               </p>
             </div>

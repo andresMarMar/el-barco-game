@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from "react";
-import { EyeOff, Flame, Gamepad2, Sparkles, Swords } from "lucide-react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { EyeOff, Gamepad2, Sparkles, Swords } from "lucide-react";
 import type {
   CartaDto,
   CartaPiramideDto,
@@ -19,6 +19,8 @@ interface ManoPrivadaDockProps {
   onDescartar: (idsCartas: string[]) => void;
 }
 
+const BLOQUEO_DESCARTE_MS = 1500;
+
 export const ManoPrivadaDock: React.FC<ManoPrivadaDockProps> = ({
   fase,
   manoPrivada,
@@ -27,18 +29,64 @@ export const ManoPrivadaDock: React.FC<ManoPrivadaDockProps> = ({
   viewMode = "standard",
   onDescartar,
 }) => {
-  const [seleccionadas, setSeleccionadas] = useState<string[]>([]);
+  // Bloqueo temporal por ID de carta para evitar dobles envíos accidentales en toques rápidos
+  const [descartandoIds, setDescartandoIds] = useState<string[]>([]);
+  const descartandoRef = useRef<Set<string>>(new Set());
+  const timersRef = useRef<Map<string, number>>(new Map());
 
+  const limpiarBloqueos = useCallback(() => {
+    for (const timerId of timersRef.current.values()) {
+      window.clearTimeout(timerId);
+    }
+    timersRef.current.clear();
+    if (descartandoRef.current.size > 0) {
+      descartandoRef.current.clear();
+      setDescartandoIds([]);
+    }
+  }, []);
+
+  // Limpia cualquier bloqueo residual al cambiar la carta activa de pirámide o salir de la fase
   useEffect(() => {
-    setSeleccionadas([]);
-  }, [cartaPiramideActual?.fila, cartaPiramideActual?.posicion, manoPrivada.length]);
+    limpiarBloqueos();
+  }, [
+    fase,
+    cartaPiramideActual?.fila,
+    cartaPiramideActual?.posicion,
+    cartaPiramideActual?.carta?.id,
+    limpiarBloqueos,
+  ]);
 
-  const toggleCarta = (id: string) => {
-    vibrarSeguro(HAPTIC.select);
-    setSeleccionadas((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
-    );
-  };
+  // Libera IDs que ya fueron confirmados y retirados de miManoPrivada por el servidor
+  useEffect(() => {
+    if (descartandoRef.current.size === 0) return;
+    const idsEnMano = new Set(manoPrivada.map((c) => c.id));
+    let huboCambios = false;
+    for (const id of Array.from(descartandoRef.current)) {
+      if (!idsEnMano.has(id)) {
+        descartandoRef.current.delete(id);
+        const timerId = timersRef.current.get(id);
+        if (timerId !== undefined) {
+          window.clearTimeout(timerId);
+          timersRef.current.delete(id);
+        }
+        huboCambios = true;
+      }
+    }
+    if (huboCambios) {
+      setDescartandoIds(Array.from(descartandoRef.current));
+    }
+  }, [manoPrivada]);
+
+  // Limpieza de temporizadores al desmontar
+  useEffect(() => {
+    return () => {
+      for (const timerId of timersRef.current.values()) {
+        window.clearTimeout(timerId);
+      }
+      timersRef.current.clear();
+      descartandoRef.current.clear();
+    };
+  }, []);
 
   const esController = viewMode === "controller";
 
@@ -47,12 +95,37 @@ export const ManoPrivadaDock: React.FC<ManoPrivadaDockProps> = ({
     permisos.puedoAccionar &&
     Boolean(cartaPiramideActual?.revelada && cartaPiramideActual.carta);
 
+  const descartarCartaInmediato = (carta: CartaDto) => {
+    if (
+      !puedeDescartarFase ||
+      carta.numero !== cartaPiramideActual?.carta?.numero ||
+      descartandoRef.current.has(carta.id)
+    ) {
+      return;
+    }
+
+    descartandoRef.current.add(carta.id);
+    setDescartandoIds(Array.from(descartandoRef.current));
+
+    const timerPrevio = timersRef.current.get(carta.id);
+    if (timerPrevio !== undefined) {
+      window.clearTimeout(timerPrevio);
+    }
+    const timerId = window.setTimeout(() => {
+      timersRef.current.delete(carta.id);
+      if (descartandoRef.current.delete(carta.id)) {
+        setDescartandoIds(Array.from(descartandoRef.current));
+      }
+    }, BLOQUEO_DESCARTE_MS);
+    timersRef.current.set(carta.id, timerId);
+
+    vibrarSeguro(HAPTIC.success);
+    onDescartar([carta.id]);
+  };
+
   const coincidencias = puedeDescartarFase
     ? manoPrivada.filter((c) => c.numero === cartaPiramideActual?.carta?.numero).length
     : 0;
-
-  const tragosCalculados =
-    seleccionadas.length * (cartaPiramideActual?.tragosAsignados ?? 0);
 
   const esCompacta = fase === "SIN_INICIAR" || fase === "FINALIZADO";
   const protagonismoMando = esController && fase === "PIRAMIDE";
@@ -60,7 +133,7 @@ export const ManoPrivadaDock: React.FC<ManoPrivadaDockProps> = ({
   return (
     <footer
       className={[
-        "sticky bottom-0 z-30 border-t bg-[#080D18]/96 px-3.5 pb-[max(0.95rem,env(safe-area-inset-bottom))] backdrop-blur-md",
+        "sticky bottom-0 z-30 overflow-x-hidden border-t bg-[#080D18]/96 px-3.5 pb-[max(0.95rem,env(safe-area-inset-bottom))] backdrop-blur-md",
         protagonismoMando
           ? "border-[#FFB703]/55 pt-4 shadow-[0_-18px_44px_rgba(0,0,0,0.8)]"
           : "border-[#FFB703]/30 pt-2.5 shadow-[0_-14px_34px_rgba(0,0,0,0.65)]",
@@ -124,47 +197,35 @@ export const ManoPrivadaDock: React.FC<ManoPrivadaDockProps> = ({
             {manoPrivada.map((carta) => {
               const coincide =
                 puedeDescartarFase && carta.numero === cartaPiramideActual?.carta?.numero;
-              const estaSeleccionada = seleccionadas.includes(carta.id);
+              const estaDescartando = descartandoIds.includes(carta.id);
+              const habilitada = coincide && !estaDescartando;
               return (
                 <div key={carta.id} className="relative flex flex-col items-center">
-                  {coincide && !estaSeleccionada && (
-                    <span className="pointer-events-none absolute -top-2.5 z-20 rounded-full border border-[#06D6A0] bg-[#070B13] px-2 py-0.5 text-[9px] font-black uppercase tracking-wider text-[#6FFFE0] shadow">
-                      ¡Toca!
+                  {coincide && (
+                    <span
+                      className={[
+                        "pointer-events-none absolute -top-2.5 z-20 rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-wider shadow",
+                        estaDescartando
+                          ? "border-[#FFB703] bg-[#070B13] text-[#FFD166]"
+                          : "border-[#06D6A0] bg-[#070B13] text-[#6FFFE0]",
+                      ].join(" ")}
+                    >
+                      {estaDescartando ? "Echando…" : "¡Toca!"}
                     </span>
                   )}
                   <SpanishCard
                     carta={carta}
                     isFaceUp
                     size={protagonismoMando ? "md" : "sm"}
-                    selected={estaSeleccionada}
-                    highlighted={coincide && !estaSeleccionada}
-                    disabled={!coincide}
-                    onClick={coincide ? () => toggleCarta(carta.id) : undefined}
+                    highlighted={habilitada}
+                    disabled={!habilitada}
+                    onClick={habilitada ? () => descartarCartaInmediato(carta) : undefined}
+                    className={estaDescartando ? "scale-95 opacity-60" : ""}
                   />
                 </div>
               );
             })}
           </div>
-        )}
-
-        {/* CTA de descarte en zona inferior de pulgar */}
-        {seleccionadas.length > 0 && puedeDescartarFase && (
-          <button
-            type="button"
-            onClick={() => {
-              vibrarSeguro(HAPTIC.success);
-              onDescartar(seleccionadas);
-              setSeleccionadas([]);
-            }}
-            className={[
-              "animate-subtle-rise flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#FFD166] via-[#FFB703] to-[#E59A00] px-4 font-black uppercase tracking-[0.12em] text-[#070B13] shadow-[0_10px_24px_-6px_rgba(255,183,3,0.6)] transition-transform active:scale-[0.98]",
-              protagonismoMando ? "min-h-[56px] py-3.5 text-sm" : "min-h-[48px] py-3 text-xs",
-            ].join(" ")}
-          >
-            <Flame className="h-4 w-4" />
-            Descartar ({seleccionadas.length}) · Repartir {tragosCalculados}{" "}
-            {tragosCalculados === 1 ? "trago" : "tragos"}
-          </button>
         )}
       </div>
     </footer>
