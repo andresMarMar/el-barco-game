@@ -17,6 +17,19 @@ export type FaseSala =
 
 export type ResultadoPasoBarco = "ACIERTO" | "FALLO" | "REPETIDA";
 
+export type PasoBarco = 1 | 2 | 3 | 4;
+
+export interface UltimoFalloBarcoDto {
+  /** Identificador secuencial único del fallo para evitar redisparos en el cliente. */
+  secuencia: number;
+  /** Paso (1..4) en el que se produjo el fallo (`P1`, `P2`, `P3` o `P4`). */
+  paso: PasoBarco;
+  /** Carta exacta que provocó el fallo. */
+  carta: CartaDto;
+  /** Cartas acertadas en ese mismo intento antes del fallo (`P1..P{paso-1}`). */
+  rachaPrevia: CartaDto[];
+}
+
 export interface CartaDto {
   id: string;
   numero: ValorCarta;
@@ -53,6 +66,12 @@ export interface TableroBarcoDto {
   cartasBarcoReveladas: CartaDto[];
   tragosCastigoBarco: number;
   ultimoResultadoBarco: ResultadoPasoBarco | null;
+  /** Última carta revelada en las pruebas de El Barco. */
+  ultimaCarta?: CartaDto | null;
+  /** Último paso (1..4) evaluado en El Barco. */
+  ultimoPasoBarco?: PasoBarco | null;
+  /** Detalle del fallo activo cuando `ultimoResultadoBarco === "FALLO"`. */
+  ultimoFalloBarco?: UltimoFalloBarcoDto | null;
 }
 
 export interface InfoCartaDesempateDto {

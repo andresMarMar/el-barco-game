@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Anchor,
   ArrowDown,
@@ -12,15 +12,19 @@ import {
   ShieldAlert,
   Sparkles,
   Tv,
+  X,
 } from "lucide-react";
 import {
   nombreLegibleCarta,
   nombrePaloUi,
   nombreValorCarta,
+  type CartaDto,
   type FaseSala,
   type JugadorRemotoDto,
   type Palo,
+  type PasoBarco,
   type TableroBarcoDto,
+  type UltimoFalloBarcoDto,
 } from "../types/protocol";
 import { PALOS_ORDEN, PALO_META, RANGOS_BARAJA } from "../utils/barajaEspanola";
 import { HAPTIC, vibrarSeguro } from "../utils/haptics";
@@ -38,6 +42,8 @@ interface BarcoTrialBoardProps {
   viewMode?: ViewMode;
   onResponder: (paso: number, eleccionBooleana?: boolean, eleccionPalo?: Palo) => void;
 }
+
+const DURACION_REVELACION_FALLO_MS = 2000;
 
 const PRUEBAS = [
   { paso: 1, corto: "Par / Impar", titulo: "Par o Impar" },
@@ -57,6 +63,52 @@ export const BarcoTrialBoard: React.FC<BarcoTrialBoardProps> = ({
   onResponder,
 }) => {
   const prevTotalReveladasRef = useRef<number>(tablero.cartasBarcoReveladas.length);
+  const prevRachaRef = useRef<CartaDto[]>(tablero.rachaBarco);
+
+  const ultimaCarta =
+    tablero.ultimaCarta ??
+    tablero.cartasBarcoReveladas[tablero.cartasBarcoReveladas.length - 1] ??
+    null;
+
+  // Clave única del fallo actual para disparar la visualización de 2s exactamente una vez
+  const falloServidor =
+    tablero.ultimoResultadoBarco === "FALLO" ? (tablero.ultimoFalloBarco ?? null) : null;
+  const claveFallo =
+    tablero.ultimoResultadoBarco === "FALLO" && falloServidor
+      ? `${tablero.jugadorEnBarcoId ?? ""}|seq:${falloServidor.secuencia}|rev:${tablero.cartasBarcoReveladas.length}|${falloServidor.carta.id}`
+      : tablero.ultimoResultadoBarco === "FALLO" && ultimaCarta
+        ? `${tablero.jugadorEnBarcoId ?? ""}|rev:${tablero.cartasBarcoReveladas.length}|${ultimaCarta.id}`
+        : null;
+
+  const falloDetectado: UltimoFalloBarcoDto | null =
+    tablero.ultimoResultadoBarco !== "FALLO"
+      ? null
+      : falloServidor ??
+        (ultimaCarta
+          ? {
+              secuencia: tablero.cartasBarcoReveladas.length,
+              paso: (tablero.ultimoPasoBarco ??
+                Math.min(4, prevRachaRef.current.length + 1)) as PasoBarco,
+              carta: ultimaCarta,
+              rachaPrevia: prevRachaRef.current,
+            }
+          : null);
+
+  const falloDetectadoRef = useRef<UltimoFalloBarcoDto | null>(falloDetectado);
+  falloDetectadoRef.current = falloDetectado;
+
+  // Si montamos con un fallo antiguo ya presente (p. ej. tras recarga), no lo reproducimos de nuevo
+  const ultimoFalloCompletadoRef = useRef<string | null>(claveFallo);
+  const [falloEnPausa, setFalloEnPausa] = useState<UltimoFalloBarcoDto | null>(null);
+
+  const esFaseBarco = fase.startsWith("BARCO_PASO_");
+
+  // Guardamos la racha más reciente cuando no ha habido reset por fallo (respaldo si falta ultimoFalloBarco)
+  useEffect(() => {
+    if (tablero.ultimoResultadoBarco !== "FALLO" || tablero.rachaBarco.length > 0) {
+      prevRachaRef.current = tablero.rachaBarco;
+    }
+  }, [tablero.rachaBarco, tablero.ultimoResultadoBarco]);
 
   useEffect(() => {
     const totalActual = tablero.cartasBarcoReveladas.length;
@@ -70,9 +122,33 @@ export const BarcoTrialBoard: React.FC<BarcoTrialBoardProps> = ({
     prevTotalReveladasRef.current = totalActual;
   }, [tablero.cartasBarcoReveladas.length, tablero.ultimoResultadoBarco]);
 
+  // Revelación temporal de exactamente 2000ms de la carta que provocó el fallo antes del reinicio visual
+  useEffect(() => {
+    if (!esFaseBarco || !claveFallo || !falloDetectadoRef.current) {
+      setFalloEnPausa(null);
+      return;
+    }
+    if (ultimoFalloCompletadoRef.current === claveFallo) {
+      return;
+    }
+
+    const falloActual = falloDetectadoRef.current;
+    setFalloEnPausa(falloActual);
+
+    const timerId = window.setTimeout(() => {
+      ultimoFalloCompletadoRef.current = claveFallo;
+      setFalloEnPausa(null);
+    }, DURACION_REVELACION_FALLO_MS);
+
+    return () => {
+      window.clearTimeout(timerId);
+    };
+  }, [esFaseBarco, claveFallo]);
+
   const esTv = esEspectadorTv || viewMode === "tv";
   const esController = !esEspectadorTv && viewMode === "controller";
-  const puedeResponderJugador = puedoAccionar && !esEspectadorTv && !esTv;
+  const mostrandoFallo = falloEnPausa !== null;
+  const puedeResponderJugador = puedoAccionar && !esEspectadorTv && !esTv && !mostrandoFallo;
 
   const pasoActual =
     fase === "BARCO_PASO_1_PAR_IMPAR"
@@ -84,8 +160,7 @@ export const BarcoTrialBoard: React.FC<BarcoTrialBoardProps> = ({
           : 4;
 
   const jugadorEnBarco = jugadores.find((j) => j.id === tablero.jugadorEnBarcoId);
-  const ultimaCarta = tablero.cartasBarcoReveladas[tablero.cartasBarcoReveladas.length - 1] ?? null;
-  const rachaCompletada = tablero.rachaBarco.length;
+  const rachaCompletada = falloEnPausa ? falloEnPausa.rachaPrevia.length : tablero.rachaBarco.length;
 
   const cartaPaso1 = tablero.rachaBarco[tablero.rachaBarco.length - 1] ?? null;
   const valoresRacha = tablero.rachaBarco.map((c) => c.numero);
@@ -98,13 +173,15 @@ export const BarcoTrialBoard: React.FC<BarcoTrialBoardProps> = ({
     onResponder(paso, eleccionBooleana, eleccionPalo);
   };
 
-  const slotCardSize = esTv ? "lg" : "sm";
+  const slotCardSize = esTv ? "lg" : esController ? "xs" : "sm";
   const slotPlaceholderSize = esTv
     ? "h-[156px] w-[104px] sm:h-[182px] sm:w-[122px] rounded-2xl"
-    : "h-[98px] w-[66px] sm:h-[110px] sm:w-[74px] rounded-[10px]";
+    : esController
+      ? "h-[74px] w-[50px] sm:h-[86px] sm:w-[58px] rounded-[7px]"
+      : "h-[98px] w-[66px] sm:h-[110px] sm:w-[74px] rounded-[10px]";
 
   return (
-    <div className="animate-subtle-rise space-y-3.5">
+    <div className="animate-subtle-rise space-y-3.5 overflow-x-hidden">
       {/* Cabecera del capitán condenado al Barco */}
       <section
         className={[
@@ -155,39 +232,57 @@ export const BarcoTrialBoard: React.FC<BarcoTrialBoardProps> = ({
             <Sparkles className="h-3.5 w-3.5 text-[#FFB703]" />
             Racha para salvarte
           </span>
-          <span className="rounded-full border border-[#06D6A0]/40 bg-[#06D6A0]/15 px-2.5 py-0.5 font-mono text-xs font-black text-[#6FFFE0] tabular-nums">
-            {rachaCompletada} / 4 seguidos
+          <span
+            className={[
+              "rounded-full border px-2.5 py-0.5 font-mono text-xs font-black tabular-nums",
+              mostrandoFallo
+                ? "border-[#EF233C]/70 bg-[#EF233C]/20 text-rose-200"
+                : "border-[#06D6A0]/40 bg-[#06D6A0]/15 text-[#6FFFE0]",
+            ].join(" ")}
+          >
+            {mostrandoFallo ? `Fallo en P${falloEnPausa.paso}` : `${rachaCompletada} / 4 seguidos`}
           </span>
         </div>
 
         <div className="grid grid-cols-4 gap-1.5 sm:gap-2.5">
           {PRUEBAS.map(({ paso, corto }) => {
-            const completado = paso < pasoActual;
-            const actual = paso === pasoActual;
+            const esPasoFallido = falloEnPausa !== null && paso === falloEnPausa.paso;
+            const completado = falloEnPausa !== null ? paso < falloEnPausa.paso : paso < pasoActual;
+            const actual = falloEnPausa === null && paso === pasoActual;
             return (
               <div
                 key={paso}
                 className={[
                   "flex flex-col items-center justify-center rounded-2xl border px-1.5 py-2 text-center transition-colors",
                   esTv ? "py-3" : "",
-                  completado
-                    ? "border-[#06D6A0]/70 bg-[#06D6A0]/18 text-[#6FFFE0]"
-                    : actual
-                      ? "border-[#FFB703] bg-gradient-to-b from-[#FFB703]/25 to-[#FFB703]/10 text-[#FFF1C2] shadow-[0_0_16px_rgba(255,183,3,0.22)]"
-                      : "border-[#23324D] bg-[#09101D]/80 text-slate-500",
+                  esPasoFallido
+                    ? "border-[#EF233C] bg-gradient-to-b from-[#EF233C]/30 to-[#FFB703]/14 text-rose-100 shadow-[0_0_18px_rgba(239,35,60,0.38)]"
+                    : completado
+                      ? "border-[#06D6A0]/70 bg-[#06D6A0]/18 text-[#6FFFE0]"
+                      : actual
+                        ? "border-[#FFB703] bg-gradient-to-b from-[#FFB703]/25 to-[#FFB703]/10 text-[#FFF1C2] shadow-[0_0_16px_rgba(255,183,3,0.22)]"
+                        : "border-[#23324D] bg-[#09101D]/80 text-slate-500",
                 ].join(" ")}
               >
                 <span
                   className={[
                     "mb-1 flex h-5 w-5 items-center justify-center rounded-full font-mono text-[10px] font-black",
-                    completado
-                      ? "bg-[#06D6A0] text-[#070B13]"
-                      : actual
-                        ? "bg-[#FFB703] text-[#070B13]"
-                        : "bg-[#1A263C] text-slate-400",
+                    esPasoFallido
+                      ? "bg-[#EF233C] text-white"
+                      : completado
+                        ? "bg-[#06D6A0] text-[#070B13]"
+                        : actual
+                          ? "bg-[#FFB703] text-[#070B13]"
+                          : "bg-[#1A263C] text-slate-400",
                   ].join(" ")}
                 >
-                  {completado ? <Check className="h-3 w-3 stroke-[3]" /> : paso}
+                  {esPasoFallido ? (
+                    <X className="h-3 w-3 stroke-[3]" />
+                  ) : completado ? (
+                    <Check className="h-3 w-3 stroke-[3]" />
+                  ) : (
+                    paso
+                  )}
                 </span>
                 <span className={`font-extrabold leading-tight ${esTv ? "text-xs sm:text-sm" : "text-[10px] sm:text-[11px]"}`}>
                   {corto}
@@ -197,15 +292,43 @@ export const BarcoTrialBoard: React.FC<BarcoTrialBoardProps> = ({
           })}
         </div>
 
-        {/* 4 pedestales de cartas de la racha (compactados en controller si no hace falta ruido) */}
-        {!esController && (
-          <div className={`mt-4 flex items-center justify-center ${esTv ? "gap-3 sm:gap-5" : "gap-2 sm:gap-3"}`}>
+        {/* 4 pedestales de cartas de la racha (visibles siempre en estándar/TV y durante los 2s de fallo en mando) */}
+        {(!esController || mostrandoFallo) && (
+          <div className={`mt-4 flex items-center justify-center pt-2 ${esTv ? "gap-3 sm:gap-5" : "gap-2 sm:gap-3"}`}>
             {[0, 1, 2, 3].map((idx) => {
-              const carta = tablero.rachaBarco[idx];
-              const activo = idx + 1 === pasoActual;
+              const esSlotFallido = falloEnPausa !== null && idx === falloEnPausa.paso - 1;
+              if (esSlotFallido && falloEnPausa) {
+                return (
+                  <div
+                    key={`fallo-${falloEnPausa.secuencia}-${idx}-${falloEnPausa.carta.id}`}
+                    className="animate-card-enter relative flex flex-col items-center gap-1"
+                  >
+                    <span className="pointer-events-none absolute -top-2.5 z-20 rounded-full border border-[#FFD166] bg-gradient-to-r from-[#EF233C] to-[#D97706] px-2 py-0.5 text-[9px] font-black uppercase tracking-wider text-white shadow-md">
+                      Fallo
+                    </span>
+                    <SpanishCard
+                      carta={falloEnPausa.carta}
+                      isFaceUp
+                      size={slotCardSize}
+                      loserHighlight
+                    />
+                    <span className="font-mono text-[10px] font-black text-[#FDA4AF]">
+                      P{idx + 1} ✕ Fallo
+                    </span>
+                  </div>
+                );
+              }
+
+              const carta = falloEnPausa
+                ? falloEnPausa.rachaPrevia[idx]
+                : tablero.rachaBarco[idx];
+              const activo = !mostrandoFallo && idx + 1 === pasoActual;
               if (carta) {
                 return (
-                  <div key={carta.id} className="animate-card-enter flex flex-col items-center gap-1">
+                  <div
+                    key={`${falloEnPausa ? `prev-${falloEnPausa.secuencia}` : "racha"}-${idx}-${carta.id}`}
+                    className="animate-card-enter flex flex-col items-center gap-1"
+                  >
                     <SpanishCard carta={carta} isFaceUp size={slotCardSize} highlighted />
                     <span className="font-mono text-[10px] font-bold text-[#06D6A0]">
                       P{idx + 1} ✓
@@ -293,23 +416,34 @@ export const BarcoTrialBoard: React.FC<BarcoTrialBoardProps> = ({
               Tablero Smart TV · Solo lectura
             </span>
             <span className="text-xs font-extrabold text-slate-300">
-              Prueba {pasoActual} de 4 · {PRUEBAS[pasoActual - 1]?.titulo}
+              {mostrandoFallo
+                ? `Fallo en Prueba ${falloEnPausa.paso} de 4 · ${PRUEBAS[falloEnPausa.paso - 1]?.titulo}`
+                : `Prueba ${pasoActual} de 4 · ${PRUEBAS[pasoActual - 1]?.titulo}`}
             </span>
           </div>
 
           <h3 className="mt-3 font-display text-2xl font-black text-white sm:text-3xl">
-            {pasoActual === 1 && "¿PAR o IMPAR?"}
-            {pasoActual === 2 &&
-              `¿ARRIBA o ABAJO del ${
-                cartaPaso1
-                  ? `${nombreValorCarta(cartaPaso1.numero)} (${cartaPaso1.numero})`
-                  : "?"
-              }?`}
-            {pasoActual === 3 && `¿DENTRO o FUERA entre ${minRango} y ${maxRango}?`}
-            {pasoActual === 4 && "¡Adivina el PALO para sobrevivir al Barco!"}
+            {mostrandoFallo ? (
+              <>
+                ¡Falló con{" "}
+                <span className="text-[#FDA4AF]">{nombreLegibleCarta(falloEnPausa.carta)}</span>!
+              </>
+            ) : (
+              <>
+                {pasoActual === 1 && "¿PAR o IMPAR?"}
+                {pasoActual === 2 &&
+                  `¿ARRIBA o ABAJO del ${
+                    cartaPaso1
+                      ? `${nombreValorCarta(cartaPaso1.numero)} (${cartaPaso1.numero})`
+                      : "?"
+                  }?`}
+                {pasoActual === 3 && `¿DENTRO o FUERA entre ${minRango} y ${maxRango}?`}
+                {pasoActual === 4 && "¡Adivina el PALO para sobrevivir al Barco!"}
+              </>
+            )}
           </h3>
 
-          {pasoActual === 3 && (
+          {!mostrandoFallo && pasoActual === 3 && (
             <div className="mt-3 rounded-2xl border border-[#23324D] bg-[#070B13]/85 p-3">
               <div className="grid grid-cols-6 gap-1.5 sm:grid-cols-12">
                 {RANGOS_BARAJA.map((valor) => {
@@ -340,22 +474,49 @@ export const BarcoTrialBoard: React.FC<BarcoTrialBoardProps> = ({
             </div>
           )}
 
-          <p className="mt-3 flex items-center gap-2 rounded-2xl border border-[#283956] bg-[#070B13]/80 px-4 py-3 text-sm font-bold text-[#FFD166]">
-            <Eye className="h-4 w-4 shrink-0 text-[#FFB703]" />
-            <span>
-              Turno de <strong className="text-white">{jugadorEnBarco?.nombre ?? "el jugador en El Barco"}</strong>{" "}
-              — respondiendo desde su móvil…
-            </span>
+          <p
+            className={[
+              "mt-3 flex items-center gap-2 rounded-2xl border px-4 py-3 text-sm font-bold",
+              mostrandoFallo
+                ? "border-[#EF233C]/65 bg-[#240B14]/85 text-rose-100"
+                : "border-[#283956] bg-[#070B13]/80 text-[#FFD166]",
+            ].join(" ")}
+          >
+            {mostrandoFallo ? (
+              <>
+                <ShieldAlert className="h-4 w-4 shrink-0 text-[#EF233C]" />
+                <span>
+                  Mostrando carta fallida en <strong className="text-[#FFD166]">P{falloEnPausa.paso}</strong> ·
+                  Reiniciando racha al Paso 1…
+                </span>
+              </>
+            ) : (
+              <>
+                <Eye className="h-4 w-4 shrink-0 text-[#FFB703]" />
+                <span>
+                  Turno de <strong className="text-white">{jugadorEnBarco?.nombre ?? "el jugador en El Barco"}</strong>{" "}
+                  — respondiendo desde su móvil…
+                </span>
+              </>
+            )}
           </p>
         </section>
       ) : (
         <section className="tavern-panel rounded-3xl border border-[#FFB703]/35 p-4 sm:p-5">
-          {!puedeResponderJugador && (
+          {mostrandoFallo ? (
+            <div className="mb-3 flex items-center justify-center gap-2 rounded-xl border border-[#EF233C]/70 bg-[#EF233C]/16 px-3 py-2 text-xs font-extrabold text-rose-100">
+              <ShieldAlert className="h-4 w-4 shrink-0 text-[#EF233C]" />
+              <span>
+                Fallo en P{falloEnPausa.paso} ({nombreLegibleCarta(falloEnPausa.carta)}) ·
+                Reiniciando al Paso 1…
+              </span>
+            </div>
+          ) : !puedeResponderJugador ? (
             <div className="mb-3 flex items-center justify-center gap-1.5 rounded-xl border border-[#283956] bg-[#070B13]/85 px-3 py-2 text-xs font-bold text-[#FFD166]">
               <Eye className="h-3.5 w-3.5 text-[#FFB703]" />
               Observando el turno de {jugadorEnBarco?.nombre ?? "otro jugador"}…
             </div>
-          )}
+          ) : null}
 
         {pasoActual === 1 && (
           <div className="space-y-3">

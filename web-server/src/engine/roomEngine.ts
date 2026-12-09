@@ -11,10 +11,12 @@ import type {
   EstadoSalaPayload,
   FaseSala,
   Palo,
+  PasoBarco,
   PermisosClienteDto,
   ResultadoPasoBarco,
   RolCliente,
   SesionSalaPayload,
+  UltimoFalloBarcoDto,
 } from "../types/protocol.js";
 
 export class RoomError extends Error {
@@ -60,6 +62,9 @@ interface SalaInterna {
   cartasBarcoReveladas: CartaDto[];
   tragosCastigoBarco: number;
   ultimoResultadoBarco: ResultadoPasoBarco | null;
+  ultimoPasoBarco: PasoBarco | null;
+  ultimoFalloBarco: UltimoFalloBarcoDto | null;
+  secuenciaFalloBarco: number;
 }
 
 const LETRAS_CODIGO = "ABCDEFGHJKLMNPQRSTUVWXYZ";
@@ -123,6 +128,9 @@ export class RoomManager {
       cartasBarcoReveladas: [],
       tragosCastigoBarco: 0,
       ultimoResultadoBarco: null,
+      ultimoPasoBarco: null,
+      ultimoFalloBarco: null,
+      secuenciaFalloBarco: 0,
     });
 
     return {
@@ -293,6 +301,9 @@ export class RoomManager {
     sala.cartasBarcoReveladas = [];
     sala.tragosCastigoBarco = 0;
     sala.ultimoResultadoBarco = null;
+    sala.ultimoPasoBarco = null;
+    sala.ultimoFalloBarco = null;
+    sala.secuenciaFalloBarco = 0;
 
     for (const participante of sala.jugadores) {
       participante.tragosTotales = 0;
@@ -561,17 +572,29 @@ export class RoomManager {
       resultado = carta.palo === eleccionPalo ? "ACIERTO" : "FALLO";
     }
 
+    const pasoBarco = paso as PasoBarco;
     sala.cartasBarcoReveladas.push(carta);
     sala.ultimoResultadoBarco = resultado;
+    sala.ultimoPasoBarco = pasoBarco;
 
     if (resultado === "ACIERTO") {
       sala.rachaBarco.push(carta);
+      sala.ultimoFalloBarco = null;
       sala.fase = siguienteFase[paso];
     } else if (resultado === "REPETIDA") {
       sala.descarte.push(carta);
       sala.tragosCastigoBarco += 1;
       jugadorEnBarco.tragosTotales += 1;
+      sala.ultimoFalloBarco = null;
     } else {
+      const rachaPrevia = [...sala.rachaBarco];
+      sala.secuenciaFalloBarco += 1;
+      sala.ultimoFalloBarco = {
+        secuencia: sala.secuenciaFalloBarco,
+        paso: pasoBarco,
+        carta,
+        rachaPrevia,
+      };
       sala.descarte.push(...sala.rachaBarco, carta);
       sala.rachaBarco = [];
       sala.tragosCastigoBarco += 1;
@@ -634,6 +657,17 @@ export class RoomManager {
               cartasBarcoReveladas: [...sala.cartasBarcoReveladas],
               tragosCastigoBarco: sala.tragosCastigoBarco,
               ultimoResultadoBarco: sala.ultimoResultadoBarco,
+              ultimaCarta:
+                sala.cartasBarcoReveladas[sala.cartasBarcoReveladas.length - 1] ?? null,
+              ultimoPasoBarco: sala.ultimoPasoBarco,
+              ultimoFalloBarco: sala.ultimoFalloBarco
+                ? {
+                    secuencia: sala.ultimoFalloBarco.secuencia,
+                    paso: sala.ultimoFalloBarco.paso,
+                    carta: sala.ultimoFalloBarco.carta,
+                    rachaPrevia: [...sala.ultimoFalloBarco.rachaPrevia],
+                  }
+                : null,
             }
           : null,
       desempate: sala.desempate ? serializarDesempatePublico(sala.desempate) : null,

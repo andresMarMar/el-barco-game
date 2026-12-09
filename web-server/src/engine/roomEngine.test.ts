@@ -242,6 +242,72 @@ describe("RoomManager — salas, privacidad, pirámide, desempate y El Barco", (
     manager.responderBarco(host.codigoSala, "j2", 4, null, "OROS");
     expect(manager.construirEstadoParaCliente(host.codigoSala, "j2").fase).toBe("FINALIZADO");
   });
+
+  it("expone carta, paso (1..4), racha previa y secuencia única al fallar una prueba de El Barco", () => {
+    const manager = new RoomManager(() => 0.1);
+    const host = manager.crearSala("Ana");
+    manager.unirseSala(host.codigoSala, "Carlos");
+    manager.iniciarPartida(host.codigoSala, host.jugadorId, 4);
+    for (let i = 0; i < 16; i++) {
+      manager.destaparCartaPiramide(host.codigoSala, host.jugadorId);
+    }
+
+    const c1 = carta(6, "OROS");
+    const c2 = carta(9, "COPAS");
+    const cFalloPaso3 = carta(12, "BASTOS");
+    const cAciertoNuevo = carta(4, "ESPADAS");
+    const cFalloPaso2 = carta(4, "OROS");
+
+    manager.inyectarMazoParaTest(host.codigoSala, [
+      carta(2, "OROS"),   // Desempate j1
+      carta(11, "COPAS"), // Desempate j2 -> pierde j2
+      c1,                 // Paso 1: 6 PAR -> acierto
+      c2,                 // Paso 2: 9 > 6 (arriba) -> acierto
+      cFalloPaso3,        // Paso 3: pide DENTRO entre 6..9, sale 12 -> FALLO en paso 3
+      cAciertoNuevo,      // Nuevo intento Paso 1: 4 PAR -> acierto (limpia ultimoFalloBarco)
+      cFalloPaso2,        // Nuevo intento Paso 2: pide arriba de 4, sale 4 (igual) -> FALLO en paso 2
+    ]);
+
+    manager.sacarCartaDesempate(host.codigoSala, "j1");
+    manager.sacarCartaDesempate(host.codigoSala, "j2");
+    manager.confirmarFinDesempate(host.codigoSala, "j2");
+
+    manager.responderBarco(host.codigoSala, "j2", 1, true); // acierto 6 par
+    manager.responderBarco(host.codigoSala, "j2", 2, true); // acierto 9 > 6
+    manager.responderBarco(host.codigoSala, "j2", 3, true); // fallo: 12 no está dentro de (6, 9)
+
+    const trasFalloPaso3 = manager.construirEstadoParaCliente(host.codigoSala, "j2");
+    expect(trasFalloPaso3.fase).toBe("BARCO_PASO_1_PAR_IMPAR");
+    expect(trasFalloPaso3.tableroBarco?.rachaBarco).toEqual([]);
+    expect(trasFalloPaso3.tableroBarco?.ultimoResultadoBarco).toBe("FALLO");
+    expect(trasFalloPaso3.tableroBarco?.ultimaCarta).toEqual(cFalloPaso3);
+    expect(trasFalloPaso3.tableroBarco?.ultimoPasoBarco).toBe(3);
+    expect(trasFalloPaso3.tableroBarco?.ultimoFalloBarco).toEqual({
+      secuencia: 1,
+      paso: 3,
+      carta: cFalloPaso3,
+      rachaPrevia: [c1, c2],
+    });
+
+    // Al acertar en el siguiente intento se limpia ultimoFalloBarco
+    manager.responderBarco(host.codigoSala, "j2", 1, true); // 4 par
+    const trasAcierto = manager.construirEstadoParaCliente(host.codigoSala, "j2");
+    expect(trasAcierto.fase).toBe("BARCO_PASO_2_ARRIBA_ABAJO");
+    expect(trasAcierto.tableroBarco?.ultimoFalloBarco).toBeNull();
+    expect(trasAcierto.tableroBarco?.ultimaCarta).toEqual(cAciertoNuevo);
+    expect(trasAcierto.tableroBarco?.ultimoPasoBarco).toBe(1);
+
+    // Segundo fallo incrementa secuencia a 2 y registra paso 2 + rachaPrevia [cAciertoNuevo]
+    manager.responderBarco(host.codigoSala, "j2", 2, true);
+    const trasFalloPaso2 = manager.construirEstadoParaCliente(host.codigoSala, "j2");
+    expect(trasFalloPaso2.fase).toBe("BARCO_PASO_1_PAR_IMPAR");
+    expect(trasFalloPaso2.tableroBarco?.ultimoFalloBarco).toEqual({
+      secuencia: 2,
+      paso: 2,
+      carta: cFalloPaso2,
+      rachaPrevia: [cAciertoNuevo],
+    });
+  });
 });
 
 describe("Rol espectador Smart TV — máximo 1 por sala y exclusión total del juego", () => {
